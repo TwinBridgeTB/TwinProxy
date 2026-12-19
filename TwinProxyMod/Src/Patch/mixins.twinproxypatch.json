@@ -1,0 +1,27 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.twinproxypatch.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ClientConfigurationPacketListenerImplMixin",
+    "DisconnectedScreenMixin",
+    "IdMapFallbackMixin",
+    "BlockStateIdRemapMixin",
+    "MinecraftMixin",
+    "PacketDecoderMixin",
+    "PacketDecoderOuterMixin",
+    "ViaBlockStateMixin",
+    "McHeadlessMixin",
+    "ViaEntityMappingMixin",
+    "ViaItemMappingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "overwrites": {
+    "conformVisibility": true
+  }
+}
+
+

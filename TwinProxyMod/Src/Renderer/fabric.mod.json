@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "twinproxypatchrenderer",
+  "version": "1.2.9.7",
+  "name": "TwinProxyPatchRenderer",
+  "description": "自定义实体 geo 模型渲染",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.twinproxypatchrenderer.TwinProxyPatchRenderer"
+    ]
+  },
+  "mixins": [
+    "mixins.twinproxypatchrenderer.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21"
+  }
+}

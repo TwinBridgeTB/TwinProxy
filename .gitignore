@@ -1,0 +1,64 @@
+# 证书与密钥，任何情况都别提交
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+
+# 构建产物
+产物/
+out/
+.build/
+build-ninja/
+build-check/
+Bulidlogs/
+Bak/
+Temp/
+logs/
+**/out/
+**/.build/
+*.exe
+*.dll
+*.jar
+!TwinProxyMod/strategy-template/*.jar
+*.class
+*.pdb
+*.obj
+*.o
+*.lib
+*.exp
+
+# 构建期生成的中间件
+**/injector/dll_data.inc
+**/injector/include/web_panel_html.inc
+**/native/logging/log_texts_enc.inc
+
+# 本机才有的东西
+paths.ini
+TwinProxy.json
+policy.json
+*.local.json
+deploy*.ps1
+
+# 日志
+*.log
+hs_err_pid*
+*.dmp
+
+# 第三方工具（自己下，别进仓库）
+TwinProxyMod/tools/proguard-*
+TwinProxyMod/tools/upx-*
+TwinProxyMod/tools/cfr/
+TwinProxyMod/tools/asm-*.jar
+
+# 别人的资源与提取物
+Res/assets/
+TwinProxyMod/Src/Renderer/assets/
+
+# 编辑器
+.vs/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
