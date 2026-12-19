@@ -1,0 +1,51 @@
+#pragma once
+// 本目录聚合头：由 netty/connection_hook.h、netty/relay_handler.h 合并而成。合并边界见下方 注释。
+#include "proxy.h"
+
+bool InstallConnectionHook(JNIEnv* env);
+bool UninstallConnectionHook(JNIEnv* env);
+
+// relay_handler.h
+
+#include <string>
+
+struct RelayHandler {
+    jclass    klass  = nullptr;
+    jmethodID ctor   = nullptr;
+    std::string internalName;
+    std::string dotName;
+
+    struct NettyRefs {
+        jclass    contextCls           = nullptr;
+        jmethodID pipelineMid          = nullptr;
+        jmethodID fireChannelReadMid   = nullptr;
+        jmethodID ctxWriteMid          = nullptr;
+        jmethodID ctxWriteFlushMid     = nullptr;
+
+        jclass    pipelineCls          = nullptr;
+        jmethodID addFirstMid          = nullptr;
+        jmethodID addBeforeMid         = nullptr;
+
+        jclass    promiseCls           = nullptr;
+        jmethodID promiseSetSuccessMid = nullptr;
+
+        // v1.1.9.0: 丢包路径必须自己释放 msg，否则 ByteBuf 泄漏
+        // v1.1.9.8: netty 4.x 的 release(Object) 返回 boolean，签名是 (Object)Z 不是 (Object)V
+        jclass    referenceCountUtilCls = nullptr;
+        jmethodID releaseMid            = nullptr;
+        bool      releaseReturnsBool    = false;
+    } netty;
+
+    bool valid() const { return klass != nullptr; }
+};
+
+extern RelayHandler g_relay;
+
+bool InstallRelayHandler(JNIEnv* env);
+
+void RelayHandler_AttachToPipeline(JNIEnv* env, jobject ctx);
+
+bool RelayHandler_AttachToPipelineObject(JNIEnv* env, jobject pipeline);
+
+void RelayFilter_MarkBypass(JNIEnv* env, jobject packet);
+bool RelayHandler_DetachAll(JNIEnv* env);

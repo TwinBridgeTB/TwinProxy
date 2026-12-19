@@ -1,0 +1,95 @@
+﻿# TwinProxyPatchRenderer 构建脚本（独立渲染模组，只编 Renderer\src）
+# 产物: Renderer\TwinProxyPatchRenderer-<Version>.jar
+# 与 build-fabric.ps1 / build-agent.ps1 平级，互不影响
+param(
+    [string]$Javac = "",
+    [string]$Jar = "",
+    [string]$Version = ""
+)
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+. (Join-Path $root '..\TwinProxyMain\scripts\_env.ps1')
+$Javac = Get-JavacPath $Javac
+$Jar = Get-JarPath $Jar
+$rroot = Join-Path $root 'Src\Renderer'
+
+# 版本号只有一处：TwinProxyMod\version.txt。命令行传了则以命令行为准
+if (-not $Version) {
+    $vf = Join-Path $root 'version.txt'
+    if (Test-Path -LiteralPath $vf) { $Version = (Get-Content -LiteralPath $vf -Raw).Trim() }
+    if (-not $Version) { throw '未传 -Version，且 TwinProxyMod\version.txt 不存在' }
+}
+
+$__logDir = Join-Path $projRoot 'Bulidlogs'
+if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
+$__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$__logFile = Join-Path $__logDir ('build-renderer-{0}-{1}.log' -f $Version, $__stamp)
+try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write-Host "日志记录未启用: $($_.Exception.Message)" }
+
+$mcInst = Resolve-McInstance -Names @('1.21.11Fabric&DLL@Jar',
+                                      '1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
+                                      'DLL&JAR大项目测试',
+                                      'DLL') -Pattern '1.21.11*'
+if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例' }
+
+$ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -Filter 'minecraft-1.21.11-*' -ErrorAction SilentlyContinue |
+         Sort-Object Name -Descending | Select-Object -First 1
+if (-not $ciDir) { throw "缺少 client-intermediary.jar" }
+$clientJar = Join-Path $ciDir.FullName 'client-intermediary.jar'
+
+$mixinJar     = "$libDir\net\fabricmc\sponge-mixin\0.17.5+mixin.0.8.7\sponge-mixin-0.17.5+mixin.0.8.7.jar"
+$loaderJar    = "$libDir\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar"
+$gsonJar      = "$libDir\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar"
+$jspecifyJar  = "$libDir\org\jspecify\jspecify\1.0.0\jspecify-1.0.0.jar"
+$jomlJar      = "$libDir\org\joml\joml\1.10.9\joml-1.10.9.jar"
+$fastutilJar  = "$libDir\it\unimi\dsi\fastutil\8.5.15\fastutil-8.5.15.jar"
+$dfuJar       = "$libDir\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
+# 包计数 mixin 要 ByteBuf
+$nettyBuf     = "$libDir\io\netty\netty-buffer\4.1.118.Final\netty-buffer-4.1.118.Final.jar"
+$nettyCommon  = "$libDir\io\netty\netty-common\4.1.118.Final\netty-common-4.1.118.Final.jar"
+# 调参与快照直接轮询 GLFW 键位
+$lwjglJar     = "$libDir\org\lwjgl\lwjgl\3.4.1\lwjgl-3.4.1.jar"
+$glfwJar      = "$libDir\org\lwjgl\lwjgl-glfw\3.4.1\lwjgl-glfw-3.4.1.jar"
+
+foreach ($p in @($Javac, $Jar, $clientJar, $mixinJar, $loaderJar, $gsonJar, $jspecifyJar, $jomlJar, $fastutilJar, $dfuJar, $nettyBuf, $nettyCommon, $lwjglJar, $glfwJar)) {
+    if (-not (Test-Path -LiteralPath $p)) { throw "缺少构建依赖: $p" }
+}
+
+$out   = Join-Path $root 'out\Renderer'
+$stage = Join-Path $root '.build\renderer-stage'
+$outJar = Join-Path $root "TwinProxyPatchRenderer-$Version.jar"
+
+if (Test-Path $out)   { Remove-Item $out -Recurse -Force }
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $out, $stage | Out-Null
+
+# 版本号四处对齐：常量 / fabric.mod.json / jar 名 / 运行时日志
+$constSrc = Join-Path $rroot 'com\twinproxypatchrenderer\TwinProxyPatchRenderer.java'
+$t = [System.IO.File]::ReadAllText($constSrc, [System.Text.Encoding]::UTF8)
+$t = [System.Text.RegularExpressions.Regex]::Replace($t, 'VER\s*=\s*"[^"]*"', "VER = `"$Version`"")
+[System.IO.File]::WriteAllText($constSrc, $t, (New-Object System.Text.UTF8Encoding $false))
+$fmj = Join-Path $rroot 'fabric.mod.json'
+$j = [System.IO.File]::ReadAllText($fmj, [System.Text.Encoding]::UTF8)
+$j = [System.Text.RegularExpressions.Regex]::Replace($j, '"version"\s*:\s*"[^"]*"', "`"version`": `"$Version`"")
+[System.IO.File]::WriteAllText($fmj, $j, (New-Object System.Text.UTF8Encoding $false))
+
+$srcs = Get-ChildItem -LiteralPath $rroot -Recurse -Filter '*.java' | ForEach-Object { $_.FullName }
+Write-Host "==> javac 编译 $($srcs.Count) 个源文件 (--release 21)"
+& $Javac '-J-Dstdout.encoding=UTF-8' '-J-Dstderr.encoding=UTF-8' --release 21 -proc:none -nowarn -encoding UTF-8 `
+    -cp "$clientJar;$mixinJar;$loaderJar;$gsonJar;$jspecifyJar;$jomlJar;$fastutilJar;$dfuJar;$nettyBuf;$nettyCommon;$lwjglJar;$glfwJar" `
+    -d $out $srcs
+if ($LASTEXITCODE -ne 0) { throw "javac 失败，退出码 $LASTEXITCODE" }
+
+Write-Host '==> 组装 jar'
+robocopy $out $stage /E /NFL /NDL /NJH /NJS | Out-Null
+Copy-Item (Join-Path $rroot 'fabric.mod.json') $stage
+Copy-Item (Join-Path $rroot 'mixins.twinproxypatchrenderer.json') $stage
+robocopy (Join-Path $rroot 'assets') (Join-Path $stage 'assets') /E /NFL /NDL /NJH /NJS | Out-Null
+if (Test-Path $outJar) { Remove-Item $outJar -Force }
+& $Jar --create --file $outJar -C $stage .
+if ($LASTEXITCODE -ne 0) { throw "jar 打包失败，退出码 $LASTEXITCODE" }
+
+$n = & $Jar tf $outJar | Measure-Object -Line
+Write-Host "==> 完成: $outJar ($((Get-Item $outJar).Length) 字节 / $($n.Lines) 条目)"
+Write-Host '==> 未自动部署；测试时装进 mods 即可'
+try { Stop-Transcript | Out-Null } catch {}

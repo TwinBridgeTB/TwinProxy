@@ -1,0 +1,15 @@
+﻿# 目标资源包里要挑出来的命名空间，一行一个
+# 这些是 EaseCation 客户端资源包的命名空间，原版纹理覆盖仍走外部资源包
+ec
+easecation
+garden_pot
+park_plus
+plants
+crafting_stations
+pixelmon_storages
+workshop_six
+gachamachine
+elitecreatures
+nogs_menagerie
+christmas_pack_fur
+bedrockloader
