@@ -4,7 +4,7 @@
 
 这东西会注入进程、会 UPX 加壳、会加密字符串，所以 EXE 大概率被杀软报毒。为什么、怎么自查、被拦了该怎么办，都写在 [`杀软误报说明.md`](杀软误报说明.md) 里（英文版 [ANTIVIRUS.md](ANTIVIRUS.md)），别一看到红框就把杀软关了。
 
-这工具是给 EaseCation 做的。让 1.21.11 那边（Fabric 加 ViaFabricPlus）的客户端进 EaseCation 那个跑在网易 1.21.8 上的服务器。它家改了不少原版包结构，还带一批自定义实体和资源。跨版本时这些包原版客户端一行都解不动，这就是整个项目存在的原因。
+这工具是给某个跑在网易 1.21.8 上的改版服务器做的。让 1.21.11 那边（Fabric 加 ViaFabricPlus）的客户端能进去。它家改了不少原版包结构，还带一批自定义实体和资源。跨版本时这些包原版客户端一行都解不动，这就是整个项目存在的原因。
 
 干的事说起来很无聊：把一端的封包翻译成另一端能看懂的样子。1.21.8 和 1.21.11 的包 ID 是整体错开的，同一个号在这边是 `spawn_position`，到那边可能是别的什么，客户端解出来直接崩。中间得有东西按表把号换回去，换不动的扔掉，别让它把连接带走。
 
@@ -32,9 +32,9 @@ S服务器──►D 转发──►A 客户端
 
 先说清楚，免得误会：缺的不是"不能说的东西"，是别人的素材和自己机器上的东西。
 
-实体几何和贴图没放。`Src\Renderer\assets` 那批 geo 和 png 是从 EaseCation 客户端资源包里提的，模型和贴图版权在人家手上，我只是拿来对照渲染，不能替他们二次分发。要用渲染器，自己从手上的客户端提一份，放到 `assets/twinproxypatch/{geo,anim,textures/entity}`。
+实体几何和贴图没放。`Src\Renderer\assets` 那批 geo 和 png 是从目标服务器的客户端资源包里提的，模型和贴图版权在人家手上，我只是拿来对照渲染，不能替他们二次分发。要用渲染器，自己从手上的客户端提一份，放到 `assets/twinproxypatch/{geo,anim,textures/entity}`。
 
-资源包本体也没有。挑哪些命名空间是写死的，见 `TwinProxyMod\res-namespaces.txt`（ec、easecation、garden_pot 这些），但 `Res\assets` 里的文件得自己放。
+资源包本体也没有。挑哪些命名空间是写死的，见 `TwinProxyMod\res-namespaces.txt`（清单写在文件里），但 `Res\assets` 里的文件得自己放。
 
 ProGuard、UPX、ASM 的 jar 也没放，体积大，各有各的许可证。自己下：ProGuard 7.4.2 解到 `tools\proguard-7.4.2\`，要 `lib\proguard.jar`；UPX 解到 `tools\upx-4.2.4-win64\`，要 `upx.exe`；`asm-9.7.jar` 和 `asm-tree-9.7.jar` 丢在 `tools\` 根下。
 
@@ -118,6 +118,6 @@ A→B 上行方向的注入还没在真实连接上完整验证过，只跑了�
 
 源码 MIT，见 `LICENSE`。随便用、随便改，能商用，留个版权声明。
 
-只覆盖我自己写的那部分。EaseCation 的资源包、网易客户端、Minecraft 本体都不在内，授权在各自权利人手上，别拿 MIT 当挡箭牌。
+只覆盖我自己写的那部分。目标服务器的资源包、网易客户端、Minecraft 本体都不在内，授权在各自权利人手上，别拿 MIT 当挡箭牌。
 
 fork 之后想闭源卖，MIT 允许，我不拦，别挂我的名字。
