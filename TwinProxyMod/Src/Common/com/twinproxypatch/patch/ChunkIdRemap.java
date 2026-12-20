@@ -227,6 +227,7 @@ public final class ChunkIdRemap {
         return counter.count;
     }
 
+    // ==================== v1.2.4.0: Via 前后桥 ====================
     /* ViaFabricPlus 的 ViaDecodeHandler 位于 PacketDecoder 上游，先于本类的 */
     private static final int VIA_PH = 16384;
 
@@ -512,6 +513,7 @@ public final class ChunkIdRemap {
         }
     }
 
+    // ------------------------------------------------------------- helpers
 
     private static final class Edits {
         private int[] varOff = new int[16];
@@ -652,23 +654,25 @@ public final class ChunkIdRemap {
         }
     }
 
+    // ============================================================
     // v1.1.9.4: 增量方块更新包（block_update / section_blocks_update）
     // 里的自定义方块 state id 等长改写。
     //
     // 1.21.11(774) 实测结构（client-1.21.11-official.jar 反汇编确证）：
-    //  ClientboundBlockUpdatePacket
-    //      BlockPos.readBlockPos -> ByteBuf.readLong（定长 8 字节）
-    //      + VarInt stateId
-    //  ClientboundSectionBlocksUpdatePacket
-    //      SectionPos（ByteBufCodecs.LONG，定长 8 字节）
-    //      + VarInt count
-    //      + count × VarLong v，其中 pos = (short)(v & 0xFFF)，
-    //        stateId = (int)(v >>> 12)
+    //   ClientboundBlockUpdatePacket
+    //       BlockPos.readBlockPos -> ByteBuf.readLong（定长 8 字节）
+    //       + VarInt stateId
+    //   ClientboundSectionBlocksUpdatePacket
+    //       SectionPos（ByteBufCodecs.LONG，定长 8 字节）
+    //       + VarInt count
+    //       + count × VarLong v，其中 pos = (short)(v & 0xFFF)，
+    //         stateId = (int)(v >>> 12)
     //
     // 只要 stateId 落在 [CUSTOM_MIN, CUSTOM_MAX]，就按**原字节长度**重写
     // （末字节之外的每一字节都置延续位）。Netty 的 readVarInt/readVarLong
     // 接受这种非最短编码，所以包长与后续字段偏移都不变，不会破坏结构。
     // 任一步校验不过（越界 / count 异常 / 结尾不对齐）→ 整包放弃原样透传。
+    // ============================================================
     private static final java.util.concurrent.atomic.AtomicLong blkPkts =
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong blkIds =

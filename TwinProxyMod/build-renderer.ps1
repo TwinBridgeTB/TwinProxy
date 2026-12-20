@@ -7,8 +7,8 @@ param(
     [string]$Version = ""
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
 $root = $PSScriptRoot
-. (Join-Path $root '..\TwinProxyMain\scripts\_env.ps1')
 $Javac = Get-JavacPath $Javac
 $Jar = Get-JarPath $Jar
 $rroot = Join-Path $root 'Src\Renderer'
@@ -20,16 +20,19 @@ if (-not $Version) {
     if (-not $Version) { throw '未传 -Version，且 TwinProxyMod\version.txt 不存在' }
 }
 
-$__logDir = Join-Path $projRoot 'Bulidlogs'
+$__logDir = (Join-Path $projRoot 'Bulidlogs')
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $__logFile = Join-Path $__logDir ('build-renderer-{0}-{1}.log' -f $Version, $__stamp)
 try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write-Host "日志记录未启用: $($_.Exception.Message)" }
 
-$mcInst = Resolve-McInstance -Names @('1.21.11Fabric&DLL@Jar',
-                                      '1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
-                                      'DLL&JAR大项目测试',
-                                      'DLL') -Pattern '1.21.11*'
+$mcInst = ''
+foreach ($c in @((Join-Path $verDir '1.21.11Fabric&DLL@Jar'),
+                 (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
+                 (Join-Path $verDir 'DLL&JAR大项目测试'),
+                 (Join-Path $verDir 'DLL'))) {
+    if (Test-Path -LiteralPath $c) { $mcInst = $c; break }
+}
 if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例' }
 
 $ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -Filter 'minecraft-1.21.11-*' -ErrorAction SilentlyContinue |

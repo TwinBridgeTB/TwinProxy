@@ -77,14 +77,33 @@ BOOL FindProjectRoot(char* out, int cap) {
 // v1.1.2.0: 真实用户 Roaming（C:\Users\<user>\AppData\Roaming）,与 Java PatchConfig、
 // DLL env.cpp/policy_rules.cpp 指向同一份，登录器重定向 APPDATA 时也不会分裂。
 void WritePathsIni(void) {
-    char root[MAX_PATH];
-    if (!FindProjectRoot(root, sizeof(root))) return;  // 找不到项目根则不写，DLL 走 fallback 链
-
     char appdata[MAX_PATH];
     if (!TwinProxyGetRealRoamingA(appdata, sizeof(appdata))) return;
     char dir[MAX_PATH];
     snprintf(dir, sizeof(dir), "%s\\TwinProxy", appdata);
     CreateDirectoryA(dir, NULL);
+
+    // v1.2.10.1: 记下注入器 EXE 所在目录。DLL 是释放到 %TEMP% 再反射加载的，
+    // 自己判断不出 exe 在哪；日志要落在用户看得见的地方，只能靠这个文件转达。
+    char exeDir[MAX_PATH];
+    if (GetModuleFileNameA(NULL, exeDir, MAX_PATH) > 0) {
+        char* s = strrchr(exeDir, '\\');
+        if (s) {
+            *s = 0;
+            char hint[MAX_PATH];
+            snprintf(hint, sizeof(hint), "%s\\exe_dir.txt", dir);
+            HANDLE fh = CreateFileA(hint, GENERIC_WRITE, FILE_SHARE_READ,
+                                    NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (fh != INVALID_HANDLE_VALUE) {
+                DWORD wr = 0;
+                WriteFile(fh, exeDir, (DWORD)strlen(exeDir), &wr, NULL);
+                CloseHandle(fh);
+            }
+        }
+    }
+
+    char root[MAX_PATH];
+    if (!FindProjectRoot(root, sizeof(root))) return;  // 找不到项目根则不写，DLL 走 fallback 链
 
     char ini[MAX_PATH];
     snprintf(ini, sizeof(ini), TPSD(0x82,0xB5,0xB9,0x74,0x42,0x36,0x09,0xF3,0xB1,0xD7,0xB3,0x95).c_str(), dir);
@@ -113,10 +132,25 @@ void EnsureDefaultConfig(void) {
     DWORD attr = GetFileAttributesA(path);
     if (attr != INVALID_FILE_ATTRIBUTES) return;  // 已存在不覆盖（保留用户配置）
 
+    // v1.2.10.3: 默认配置直接写死 exe 同目录 Logs，不再留 auto 让日志漂到别处
+    char exeDir[MAX_PATH] = { 0 };
+    GetModuleFileNameA(NULL, exeDir, MAX_PATH);
+    char* slash = strrchr(exeDir, '\\');
+    if (slash) *slash = 0;
+    char logDirJson[MAX_PATH * 2] = { 0 };
+    {
+        size_t o = 0;
+        for (size_t i = 0; exeDir[i] && o + 4 < sizeof(logDirJson); ++i) {
+            if (exeDir[i] == '\\') logDirJson[o++] = '\\';
+            logDirJson[o++] = exeDir[i];
+        }
+        strcat_s(logDirJson, sizeof(logDirJson), "\\\\Logs");
+    }
+
     static const char* cfg =
         R"({
   "debug": true,
-  "log": { "enabled": true, "path": "auto" },
+  "log": { "enabled": true, "path": "%LOGEXE%" },
   "protocol": { "logInfo": true, "showToast": false },
   "reconnect": { "enabled": true, "attempts": 3, "delaySeconds": 10 },
   "chinese": { "translateKick": true, "translateToast": true },
@@ -127,6 +161,10 @@ void EnsureDefaultConfig(void) {
     "targetVersion": "",
     "rules": {
       "rules": [
+        { "name": "map_item_data_netease", "enabled": true, "priority": 98, "action": "drop",
+          "conditions": [ { "type": "type_name", "typeName": "clientbound/minecraft:map_item_data" } ] },
+        { "name": "start_configuration", "enabled": true, "priority": 99, "action": "drop",
+          "conditions": [ { "type": "type_name", "typeName": "clientbound/minecraft:start_configuration" } ] },
         { "name": "set_border_size", "enabled": true, "priority": 100, "action": "drop",
           "conditions": [ { "type": "type_name", "typeName": "clientbound/minecraft:set_border_size" } ] },
         { "name": "set_border_lerp_size", "enabled": true, "priority": 95, "action": "drop",
@@ -136,23 +174,41 @@ void EnsureDefaultConfig(void) {
         { "name": "remove_mob_effect", "enabled": true, "priority": 80, "action": "drop",
           "conditions": [ { "type": "type_name", "typeName": "clientbound/minecraft:remove_mob_effect" } ] },
         { "name": "remove_mob_effect_id76", "enabled": true, "priority": 70, "action": "drop",
-          "conditions": [ { "type": "packet_id", "packetId": 76 } ] }
+          "conditions": [ { "type": "packet_id", "packetId": 76 } ] },
+        { "name": "move_minecart_no_world", "enabled": true, "priority": 85, "action": "drop",
+          "conditions": [ { "type": "type_name", "typeName": "clientbound/minecraft:move_minecart_along_track" },
+                          { "type": "world_not_ready" } ] }
       ]
     }
   },
   "gui": { "autoShow": true, "logRefreshMs": 300, "logTailLines": 800 },
   "netease": { "blockMagicPackets": true, "blockPacketIds": [] }
 })";
+    char out[8192];
+    size_t oi = 0;
+    for (const char* p = cfg; *p && oi + 1 < sizeof(out);) {
+        if (strncmp(p, "%LOGEXE%", 8) == 0) {
+            size_t n = strlen(logDirJson);
+            if (oi + n + 1 >= sizeof(out)) break;
+            memcpy(out + oi, logDirJson, n);
+            oi += n;
+            p += 8;
+        } else {
+            out[oi++] = *p++;
+        }
+    }
+    out[oi] = 0;
+
     HANDLE f = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ,
                            NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f != INVALID_HANDLE_VALUE) {
         DWORD wr = 0;
-        WriteFile(f, cfg, (DWORD)strlen(cfg), &wr, NULL);
+        WriteFile(f, out, (DWORD)oi, &wr, NULL);
         CloseHandle(f);
     }
 }
 
-// v1.0.8.2: 启动自动清理（每次启动回收缓存/旧日志/旧版本残留）
+// ---- v1.0.8.2: 启动自动清理（每次启动回收缓存/旧日志/旧版本残留） ----
 
 // 删除目录下匹配通配符的文件（静默，失败跳过,正在使用的文件会删除失败）
 static void DeleteFilesByPattern(const char* dir, const char* pattern) {

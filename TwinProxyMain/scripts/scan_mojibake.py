@@ -52,7 +52,6 @@ def scan(root: str):
 
 
 def main():
-    # 默认扫仓库根，可用 --root= 覆盖
     root = os.environ.get('TWINPROXY_ROOT') or os.path.abspath(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     for a in sys.argv:

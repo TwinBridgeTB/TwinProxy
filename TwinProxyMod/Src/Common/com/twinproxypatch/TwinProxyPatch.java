@@ -4,7 +4,7 @@ package com.twinproxypatch;
 public final class TwinProxyPatch implements net.fabricmc.api.ClientModInitializer {
 
     // 兜底版本号；实际由构建脚本（build-agent.ps1 / build-fabric.ps1 按 -Version 写入）替换。
-    public static final String VERSION = "1.2.9.7";
+    public static final String VERSION = "1.3.0.3";
 
     // v1.0.8.1: 必须 public,Fabric Loader 0.20.0 反射 newInstance 时拒绝 private 构造器
     //（0.19.5 会 setAccessible，0.20.0 不再放行），否则游戏启动即崩

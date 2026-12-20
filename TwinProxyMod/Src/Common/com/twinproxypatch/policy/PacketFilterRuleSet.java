@@ -9,7 +9,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.List;
 
-/* 包过滤规则集（借鉴 过滤预设与注册表优先级设计）： */
+// ==================== PacketFilterRuleSet.java ====================
+/* 包过滤规则集（借鉴 Vape InventoryFilterPresetRegistry + Registry 优先级设计）： */
 public final class PacketFilterRuleSet {
 
     private List<PacketFilterRule> rules = new ArrayList<>();
@@ -206,7 +207,8 @@ public final class PacketFilterRuleSet {
     }
 }
 
-/* 包过滤条件（借鉴 按条件组合的过滤设计）： */
+// ==================== [merged] PacketFilterCondition.java ====================
+/* 包过滤条件（借鉴 Vape InvCleaner 的 InventoryFilterCondition<T> 设计）： */
 abstract class PacketFilterCondition implements Cloneable {
 
     /** 条件类型（用于 JSON 反序列化分发） */
@@ -239,7 +241,8 @@ abstract class PacketFilterCondition implements Cloneable {
     }
 }
 
-/* 包过滤条件类型注册表（借鉴 条件类型注册表设计）： */
+// ==================== [merged] PacketFilterConditionType.java ====================
+/* 包过滤条件类型注册表（借鉴 Vape InventoryFilterConditionType）： */
 enum PacketFilterConditionType {
 
     PACKET_ID("packet_id", "包ID精确匹配",
@@ -304,6 +307,7 @@ enum PacketFilterConditionType {
     }
 }
 
+// ==================== [merged] PacketIdCondition.java ====================
 /* 包ID条件：网易包 ID 精确匹配。 */
 final class PacketIdCondition extends PacketFilterCondition {
 
@@ -352,6 +356,7 @@ final class PacketIdCondition extends PacketFilterCondition {
     }
 }
 
+// ==================== [merged] TypeNameCondition.java ====================
 /* 类型名条件：包类型名精确匹配（如 "clientbound/minecraft:set_border_size"）。 */
 final class TypeNameCondition extends PacketFilterCondition {
 
@@ -400,7 +405,8 @@ final class TypeNameCondition extends PacketFilterCondition {
     }
 }
 
-/* v1.0.8.5: 配置项体系参考,规则级版本约束（minVersion/maxVersion）的语义版本比较。 */
+// ==================== [merged] VersionUtil.java ====================
+/* v1.0.8.5: Vape Value 体系借鉴,规则级版本约束（minVersion/maxVersion）的语义版本比较。 */
 final class VersionUtil {
 
     private VersionUtil() {

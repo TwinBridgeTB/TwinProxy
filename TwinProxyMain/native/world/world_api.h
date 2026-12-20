@@ -1,5 +1,5 @@
 #pragma once
-// 本目录聚合头：由 world/world_snapshot.h、world/status_response.h、world/snapshot_jni.h 合并而成。合并边界见下方 注释。
+// 本目录聚合头：由 world/world_snapshot.h、world/status_response.h、world/snapshot_jni.h 合并而成。合并边界见下方 [merged] 注释。
 #include "proxy.h"
 #include <vector>
 
@@ -18,7 +18,7 @@ bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel);
 void WorldStoreLastPlayerPos(jdouble x, jdouble y, jdouble z, jfloat yaw, jfloat pitch);
 void WorldGetLastPlayerPos(jdouble* x, jdouble* y, jdouble* z, jfloat* yaw, jfloat* pitch);
 
-// status_response.h
+// ---- [merged] status_response.h ----
 #include "include/jni.h"
 #include <string>
 
@@ -28,7 +28,7 @@ std::u16string FormatServerMotd(const std::u16string& serverName,
 // Returns a local packet reference, or nullptr with a diagnostic and no pending exception.
 jobject BuildStatusResponse(JNIEnv* env, jobject mcLoader, const std::u16string& motd);
 
-// snapshot_jni.h
+// ---- [merged] snapshot_jni.h ----
 #include "jvm/jvm_api.h"
 #include <stdexcept>
 #include <unordered_map>

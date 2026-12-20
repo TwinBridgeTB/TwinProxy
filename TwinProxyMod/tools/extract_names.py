@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """Extract intermediary names needed for the TwinProxyPatch Fabric mixin."""
 import sys, io, os
-
-# intermediary jar 在客户端 libraries 里，路径按需改或用环境变量 MC_HOME 指过去
 _mc = os.environ.get("MC_HOME") or os.path.join(os.environ.get("APPDATA", ""), ".minecraft")
 TINY = os.path.join(_mc, "libraries", "net", "fabricmc", "intermediary",
                     "1.21.11", "intermediary-1.21.11.jar")

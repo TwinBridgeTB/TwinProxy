@@ -31,7 +31,7 @@
     TP_FAKE_VAR(b); \
     TP_FAKE_BLOCK(tp_fake_end_##__LINE__)
 
-// 运行时随机命名
+//  运行时随机命名
 
 // 生成由 minWords~maxWords 个单词拼接的类名（词表见 obfuscate.cpp 的 kWords）
 std::string GenerateRandomClassName(int minWords = 2, int maxWords = 3);

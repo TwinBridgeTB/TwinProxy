@@ -4,14 +4,11 @@
 #       （Agent 后台每 2 秒检测：新版本号自动加载；或写 reload.flag 强制重载）
 param(
     [string]$Version = "1.0",
-    [string]$Javac = "",
-    [string]$Jar = ""
+    [string]$Javac = "D:\Java文件\Java25\bin\javac.exe",
+    [string]$Jar = "D:\Java文件\Java25\bin\jar.exe"
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-. (Join-Path $root '..\..\TwinProxyMain\scripts\_env.ps1')
-$Javac = Get-JavacPath $Javac
-$Jar = Get-JarPath $Jar
 
 foreach ($p in @($Javac, $Jar)) {
     if (-not (Test-Path -LiteralPath $p)) { throw "缺少构建依赖: $p" }

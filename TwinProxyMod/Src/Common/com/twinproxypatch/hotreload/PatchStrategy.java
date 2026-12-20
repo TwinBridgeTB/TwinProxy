@@ -19,7 +19,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.Set;
 
-/* v1.0.8.6: 运行中热重载策略接口（配置项体系参考,决策外置、运行中可换实现）。 */
+// ==================== PatchStrategy.java ====================
+/* v1.0.8.6: 运行中热重载策略接口（Vape Value 体系借鉴,决策外置、运行中可换实现）。 */
 public interface PatchStrategy {
 
     /** filterPacket 返回值：透传 */
@@ -49,6 +50,7 @@ public interface PatchStrategy {
     boolean logUnknownId(int id, int entries);
 }
 
+// ==================== [merged] DefaultStrategy.java ====================
 /* v1.0.8.6: 默认策略,转发现有全部决策逻辑（规则引擎/容错开关/踢人翻译/未知包去重）。 */
 final class DefaultStrategy implements PatchStrategy {
 
@@ -118,6 +120,7 @@ final class DefaultStrategy implements PatchStrategy {
     }
 }
 
+// ==================== [merged] HotReloadDaemon.java ====================
 /* v1.0.8.6: 后台热重载守护,每 2 秒检查一次 hotload 目录： */
 final class HotReloadDaemon {
 
@@ -228,6 +231,7 @@ final class HotReloadDaemon {
     }
 }
 
+// ==================== [merged] StrategyLoader.java ====================
 /* v1.0.8.6: 策略插件加载器,扫描 hotload 目录下的 strategy-<ver>.jar， */
 final class StrategyLoader {
 

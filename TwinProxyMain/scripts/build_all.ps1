@@ -16,21 +16,20 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_env.ps1')
 $root = Split-Path $PSScriptRoot -Parent        # TwinProxyMain
 
-# 编译日志统一落盘到 Bulidlogs
-$__logDir = Join-Path $projRoot 'Bulidlogs'
+# 编译日志统一落盘到 TwinProxy\Bulidlogs
+$__logDir = (Join-Path $projRoot 'Bulidlogs')
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $__ver = if ($ModVersion) { $ModVersion } elseif ($DllVersion) { $DllVersion } else { 'auto' }
 $__logFile = Join-Path $__logDir ('{0}-{1}-{2}.log' -f $__title, $__ver, $__stamp)
 try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write-Host "日志记录未启用: $($_.Exception.Message)" }
-$proj = Split-Path $root -Parent                # 仓库根
+$proj = Split-Path $root -Parent                # TwinProxy
 $artifacts = Join-Path $proj "产物"
-if (-not $vsRoot) { throw "没设 VS_HOME（Visual Studio 安装根目录，比如 C:\Program Files\Microsoft Visual Studio\2022\Community）" }
-$ninja = if ($env:NINJA_EXE) { $env:NINJA_EXE } else { Join-Path $vsRoot "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe" }
-$vcvars = Join-Path $vsRoot "VC\Auxiliary\Build\vcvars64.bat"
-$upx = if ($env:UPX_EXE) { $env:UPX_EXE } else { Join-Path $proj "TwinProxyMod\tools\upx-4.2.4-win64\upx.exe" }
-$cmake = $cmakeExe
+$ninja = "D:\Microsoft Visual Studio\18\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
+$vcvars = "D:\Microsoft Visual Studio\18\VC\Auxiliary\Build\vcvars64.bat"
+$upx = Join-Path $proj "TwinProxyMod\tools\upx-4.2.4-win64\upx.exe"
+$cmake = "D:\CMake\bin\cmake.exe"
 
 if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
 if (-not (Test-Path $ninja))  { throw "ninja not found: $ninja" }

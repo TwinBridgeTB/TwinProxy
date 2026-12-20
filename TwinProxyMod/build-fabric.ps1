@@ -5,15 +5,15 @@
 # 依赖本机资源：
 #   - 1.21.11 Fabric 实例的 intermediary 客户端 jar（.fabric\remappedJars\...\client-intermediary.jar）
 #   - sponge-mixin jar、fabric-loader jar（实例 libraries）
-#   - 任意 JDK（默认取 JAVA_HOME，可用 -Javac 覆盖）
+#   - 任意 JDK（默认 D:\Java文件\Java25，可用 -Javac 覆盖）
 param(
     [string]$Javac = "",
     [string]$Jar = "",
     [string]$Version = ""
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
 $root = $PSScriptRoot
-. (Join-Path $root '..\TwinProxyMain\scripts\_env.ps1')
 $Javac = Get-JavacPath $Javac
 $Jar = Get-JarPath $Jar
 
@@ -25,17 +25,22 @@ if (-not $Version) {
 }
 
 # 编译日志统一落盘到 TwinProxy\Bulidlogs
-$__logDir = Join-Path $projRoot 'Bulidlogs'
+$__logDir = (Join-Path $projRoot 'Bulidlogs')
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $__logFile = Join-Path $__logDir ('{0}-{1}-{2}.log' -f $__title, $Version, $__stamp)
 try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write-Host "日志记录未启用: $($_.Exception.Message)" }
-# v1.1.5.1: 实例目录改过好几次名（含中文与 &），这里按候选名找，找不到就按前缀挑最新一个
-$mcInst = Resolve-McInstance -Names @('1.21.11Fabric&DLL@Jar',
-                                      '1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
-                                      'DLL&JAR大项目测试',
-                                      'DLL') -Pattern '1.21.11*'
+# v1.1.5.1: 实例目录已改名为 DLL&JAR大项目测试（含中文与 &，路径一律用单引号）。
+# 写死 versions\DLL 时 Test-Path 会 throw "缺少构建依赖"，表面像依赖缺失，实际是目录改名。
+$mcInst = ''
+foreach ($c in @((Join-Path $verDir '1.21.11Fabric&DLL@Jar'),
+                 (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
+                 (Join-Path $verDir 'DLL&JAR大项目测试'),
+                 (Join-Path $verDir 'DLL'))) {
+    if (Test-Path -LiteralPath $c) { $mcInst = $c; break }
+}
+if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例（候选目录均不存在）' }
 # v1.2.3.1: remappedJars 版本目录随 loader 升级变化（0.20.0→0.20.1），改为动态发现
 $ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -Filter 'minecraft-1.21.11-*' -ErrorAction SilentlyContinue |
          Sort-Object Name -Descending | Select-Object -First 1
@@ -172,7 +177,7 @@ if (-not (Test-Path $proguardCfg))  { throw "缺少混淆配置: $proguardCfg" }
 # 动态生成含 libraryjars 的完整配置
 # 注意：ProGuard 7.4.2 最大支持 class 65（Java 21），Java 25 的 jmod 读不了，
 #       用 Java 17 的 java.base.jmod 作 library（class 61，足够解析 java.lang.*）
-$jdkBase = if ($jdk17) { Join-Path $jdk17 'jmods\java.base.jmod' } else { '' }
+$jdkBase = "D:\Java文件\Java 17\jmods\java.base.jmod"
 if (-not (Test-Path $jdkBase)) { throw "缺少 Java 17 jmod: $jdkBase" }
 $libs = @($jdkBase, $clientJar, $mixinJar, $loaderJar, $gsonJar, $brigadierJar, $nettyBufferJar, $nettyCommonJar, $nettyCodecJar, $nettyTransportJar, $jomlJar, $fastutilJar, $dfuJar) |
     ForEach-Object { "-libraryjars `"$_`"" }
@@ -212,7 +217,7 @@ if ($LASTEXITCODE -ne 0) { throw "BytecodeHardener 加固失败" }
 Move-Item -Force $hardOutJar $outJar
 
 # ── 实体几何与贴图资源（放在加固之后追加，避免被 ProGuard 过滤） ──
-$geoSrc = (Join-Path $projRoot 'Temp\geo-entity')
+$geoSrc = (Join-Path $projRoot 'Temp\GeoEntity_20261213')
 $rendererAssets = Join-Path $root 'Src\Renderer\assets\twinproxypatch'
 # Temp 可能被清理，兜底直接用渲染器那份资产（同一个 63 实体源）
 if (Test-Path -LiteralPath (Join-Path $geoSrc 'geo')) {
@@ -242,13 +247,12 @@ if ($geoDir) {
     Write-Host "==> 跳过实体资源: 缺少 $geoSrc"
 }
 
-# ── 内嵌资源包（EaseCation 那套自定义命名空间） ──
-# 命名空间列表在 TwinProxyMod\res-namespaces.txt，一行一个；资源文件自己放 Res\assets。
-# 两个都在才打，缺一个就跳过，不影响主流程。
-$resSrc = "$projRoot\Res\assets"
-$nsFile = Join-Path $root 'res-namespaces.txt'
-if ((Test-Path -LiteralPath $resSrc) -and (Test-Path -LiteralPath $nsFile)) {
-    $nsList = Get-Content -LiteralPath $nsFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }
+# ── 内嵌 EC 资源包（只挑自定义命名空间，原版纹理覆盖仍走外部包） ──
+$resSrc = (Join-Path $projRoot 'Res\assets')
+if (Test-Path -LiteralPath $resSrc) {
+    $nsList = @('ec', 'easecation', 'garden_pot', 'park_plus', 'plants', 'crafting_stations',
+        'pixelmon_storages', 'workshop_six', 'gachamachine', 'elitecreatures',
+        'nogs_menagerie', 'christmas_pack_fur', 'bedrockloader')
     $resStage = Join-Path $root ".build\assets_res"
     if (Test-Path $resStage) { Remove-Item $resStage -Recurse -Force }
     $resFiles = 0
@@ -268,7 +272,7 @@ if ((Test-Path -LiteralPath $resSrc) -and (Test-Path -LiteralPath $nsFile)) {
         if ($LASTEXITCODE -ne 0) { throw "jar 追加资源包失败" }
     }
 } else {
-    Write-Host "==> 跳过内嵌资源包（需要 Res\assets 与 res-namespaces.txt）"
+    Write-Host "==> 跳过内嵌资源包: 缺少 $resSrc"
 }
 
 # ── 核心类加密（空壳 + 运行期解密） ──

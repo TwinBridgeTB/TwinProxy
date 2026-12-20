@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "twinproxypatch",
-  "version": "1.2.9.7",
+  "version": "1.0.8.1",
   "name": "TwinProxyPatch",
   "description": "TwinProxy 协议转发兼容补丁：网易 1.21.8 NeoForge 服务器 -> 1.21.11 Fabric + ViaFabricPlus 客户端。吞掉网易魔改/错位的边界包（set_border_size/lerp/leap、remove_mob_effect）与解码失败的 registry/tags 包并保持连接；断线自动重连、中文踢出提示、缺失注册表汇总日志；配置与 TwinProxy DLL/EXE 共用同一份 TwinProxy.json（policy 段）。",
   "authors": [

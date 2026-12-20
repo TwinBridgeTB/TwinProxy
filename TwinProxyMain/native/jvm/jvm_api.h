@@ -1,9 +1,9 @@
 #pragma once
-// 本目录聚合头：由 jvm/flow_obfuscation.h、jvm/classfile.h、jvm/class_edit.h、jvm/jni_lookup.h、jvm/mapped_method.h、jvm/trampolines.h 合并而成。合并边界见下方 注释。
+// 本目录聚合头：由 jvm/flow_obfuscation.h、jvm/classfile.h、jvm/class_edit.h、jvm/jni_lookup.h、jvm/mapped_method.h、jvm/trampolines.h 合并而成。合并边界见下方 [merged] 注释。
 // 控制流混淆宏已剥离到 native/obfuscate/obfuscate.h（obfuscate 单元）
 #include "../obfuscate/obfuscate.h"
 
-// classfile.h
+// ---- [merged] classfile.h ----
 #include <cstdint>
 #include <map>
 #include <string>
@@ -106,7 +106,7 @@ private:
     u2 code_utf8_ = 0;
 };
 
-// class_edit.h
+// ---- [merged] class_edit.h ----
 
 class ClassFileEditor {
 public:
@@ -190,7 +190,7 @@ private:
                                               u4 delta);
 };
 
-// jni_lookup.h
+// ---- [merged] jni_lookup.h ----
 #include "proxy.h"
 
 // Descriptor fallbacks for classes whose mapped names are unavailable.
@@ -206,7 +206,7 @@ jclass loadOrFind(JNIEnv* env, jobject mcLoader, const char* dot, const char* si
 } // namespace proxy_server
 std::string JniClassName(JNIEnv* env, jobject object);
 
-// mapped_method.h
+// ---- [merged] mapped_method.h ----
 #include "include/jni.h"
 
 // JNI method lookup prepares the class and searches inherited methods, unlike
@@ -234,7 +234,7 @@ inline jmethodID FindMappedMethod(JNIEnv* env, jclass type, const char* name,
     return canFallback ? lookup(forgeName) : nullptr;
 }
 
-// trampolines.h
+// ---- [merged] trampolines.h ----
 
 struct HookBridge {
 

@@ -1,9 +1,6 @@
-﻿# sign.ps1 - 给 产物\ 下的 EXE/DLL 签名
-# 证书和口令都不进仓库，从环境变量取：
-#   TWINPROXY_PFX      pfx 路径，默认 %APPDATA%\TwinProxy\codesign.pfx
-#   TWINPROXY_PFX_PWD  pfx 口令
-#   SIGTOOL_EXE        可选，signtool 路径，默认去 Windows Kits 里找
-# 没有证书先跑 make_cert.ps1 生成一张自签名的，够自己用。
+﻿# sign.ps1 - 用 TwinBridgeTB 代码签名证书给 产物\ 下 EXE/DLL 签名（v1.0.9.1 起）
+# 用法: powershell -ExecutionPolicy Bypass -File .\sign.ps1 [-Only both|exe|dll]
+# 证书: TwinBridgeTB_signing_v2.pfx（10 年有效期，已导入当前用户受信任根/发布者）
 #
 # v1.1.7.2 变更：
 #   1) 新增 -Only：build_all.ps1 需要在 dll_data.inc 生成之前只签 DLL、最后只签 EXE，
@@ -17,19 +14,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $root   = Split-Path $PSScriptRoot -Parent          # TwinProxyMain
-$proj   = Split-Path $root -Parent                  # 仓库根
-$subject = "TwinBridgeTB"
-$pfx    = if ($env:TWINPROXY_PFX) { $env:TWINPROXY_PFX } else { Join-Path $env:APPDATA "TwinProxy\codesign.pfx" }
+$proj   = Split-Path $root -Parent                  # TwinProxy
+$pfx    = Join-Path $proj "TwinBridgeTB_signing_v2.pfx"
 $artif  = Join-Path $proj "产物"
-$signtool = if ($env:SIGTOOL_EXE) {
-    $env:SIGTOOL_EXE
-} else {
-    $c = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-         Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
-    if ($c) { $c.FullName } else { '' }
-}
-$certPwd = $env:TWINPROXY_PFX_PWD
-if (-not $certPwd) { throw "签名口令未设置：`$env:TWINPROXY_PFX_PWD = '口令'" }
+$signtool = "D:\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
+$certPwd = "TwinBridgeTB@2026"
 $tsUrl  = "http://timestamp.digicert.com"
 
 $all = @(
@@ -43,14 +32,14 @@ $targets = switch ($Only) {
 }
 
 if (-not (Test-Path -LiteralPath $signtool)) { throw "signtool not found: $signtool" }
-if (-not (Test-Path -LiteralPath $pfx))      { throw "pfx not found: $pfx（先跑 make_cert.ps1，或设 TWINPROXY_PFX）" }
+if (-not (Test-Path -LiteralPath $pfx))      { throw "pfx not found: $pfx" }
 
 foreach ($t in $targets) {
     if (-not (Test-Path -LiteralPath $t)) { Write-Host "跳过（不存在）: $(Split-Path $t -Leaf)"; continue }
-    & $signtool sign /f $pfx /p $certPwd /fd SHA256 /d $subject /tr $tsUrl /td SHA256 $t
+    & $signtool sign /f $pfx /p $certPwd /fd SHA256 /d "TwinProxy" /tr $tsUrl /td SHA256 $t
     if ($LASTEXITCODE -ne 0) {
         Write-Host "时间戳签名失败（$tsUrl 不可达？），退化为不带时间戳签名: $(Split-Path $t -Leaf)"
-        & $signtool sign /f $pfx /p $certPwd /fd SHA256 /d $subject $t
+        & $signtool sign /f $pfx /p $certPwd /fd SHA256 /d "TwinProxy" $t
         if ($LASTEXITCODE -ne 0) { throw "签名失败: $t" }
         Write-Host "已签名（无时间戳）: $(Split-Path $t -Leaf)"
     } else {

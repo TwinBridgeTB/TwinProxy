@@ -362,7 +362,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD dwReason, LPVOID lpReserved) {
 
 } // extern "C"
 
-// loader.cpp
+//  [merged] loader.cpp
 #include "proxy.h"
 #include "logging/log_texts.h"
 #include "jvm/jvm_api.h"
@@ -399,7 +399,7 @@ bool startSession(JNIEnv* env, DeleteKeyEdge& edge) {
     LogText(logtext::LT_START_01);
     LogText(logtext::LT_BUILD_01, __DATE__, __TIME__, GetCurrentProcessId());
 
-    // 加固层：反调试 + 内存完整性校验
+    // ===== 加固层：反调试 + 内存完整性校验 =====
     // 检测到调试器/内存被修改时，不崩溃进程，仅停止引导逻辑
     if (anti_debug::IsBeingDebugged()) {
         LogText(logtext::LT_START_02);
@@ -506,7 +506,7 @@ bool stopSession(JNIEnv* env) {
     bool detached = RelayHandler_DetachAll(env);
     stopped = stopped && unhooked && detached;
     if (stopped) {
-        // v1.0.8.5: 控制权仲裁,暂停态显式标记（区别于普通未激活）
+        // v1.0.8.5: Vape ControlClaim 借鉴,暂停态显式标记（区别于普通未激活）
         proxy_server::SuspendControlClaim();
         g_anyInstalled = false;
         LogText(logtext::LT_STOP_04);
@@ -516,7 +516,7 @@ bool stopSession(JNIEnv* env) {
 
 DWORD WINAPI RuntimeThread(LPVOID) {
     TP_OBFUSCATE_ENTRY();
-    // 加固层：初始化内存 CRC 基线（模块已完成加载，此后 .text 不再变化）
+    // ===== 加固层：初始化内存 CRC 基线（模块已完成加载，此后 .text 不再变化） =====
     integrity::CaptureInitialCRC();
     anti_debug::Init();
     // 抹掉内存映像的 PE 头：反射加载本就无文件留存，抹头后 dump 出来的
@@ -700,7 +700,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// anti_debug.cpp（原独立编译单元，已并入本文件）
+//  [merged] anti_debug.cpp（原独立编译单元，已并入本文件）
 #include <tlhelp32.h>
 // 注意：本文件已 include ReflectiveLoader.h，其内置一套 _PEB / PEB_LDR_DATA 结构，
 // 与 <winternl.h> 的同名结构冲突（合并编译单元后才会暴露）。
@@ -710,7 +710,7 @@ typedef long NTSTATUS;
 #define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
 #endif
 
-// 哈希式 API 解析（替代原 api_resolver.cpp）
+// 哈希式 API 解析（替代原 [merged] api_resolver.cpp）
 
 namespace haship {
 
@@ -902,7 +902,7 @@ bool IsBeingDebugged() {
         }
     }
 
-    // 软信号（只记录不拦截，v1.2.3.1）
+    // ===== 软信号（只记录不拦截，v1.2.3.1）=====
     // 下面几项在"被注入的 JVM 线程"上很容易误报，一旦误报会让整个代理直接
     // BLOCKED。所以只统计到一个掩码里写日志，真正拦截只用上面的硬信号。
     unsigned softMask = 0;
@@ -987,7 +987,7 @@ bool LastDetected() {
 
 } // namespace anti_debug
 
-// integrity_check.cpp（原独立编译单元，已并入本文件）
+//  [merged] integrity_check.cpp（原独立编译单元，已并入本文件）
 
 extern void LogTo(const char* fmt, ...);
 

@@ -422,6 +422,7 @@ bool CaptureWorldSnapshot(JNIEnv* env, jobject minecraft, jobject connection,
     return false;
 }
 
+// ================= v1.0.1.7: 手工原版 1.21.8 login 字节 =================
 struct RawByteWriter {
     std::vector<uint8_t> b;
     void vint(int v) { uint32_t u = (uint32_t)v; while (u & ~0x7Fu) { b.push_back((uint8_t)((u & 0x7Fu) | 0x80u)); u >>= 7; } b.push_back((uint8_t)u); }
@@ -782,7 +783,7 @@ static bool WriteLoginPacketRaw(JNIEnv* env, jobject channel, jobject packet, jo
     jobject s8 = RecordCompValue(env, spawnInfo, spawnCls, 8, ok);   // portalCooldown
     jobject s9 = RecordCompValue(env, spawnInfo, spawnCls, 9, ok);   // seaLevel
 
-    // 序列化
+    // --- 序列化 ---
     // v1.1.7.5: B 侧 Via 按 772 解析，login 包 ID = 0x2B（0x30 是 1.21.11 的 login，
     // 在 772 里是 move_minecart，之前整包被当矿车包吞掉，B 从未建 ClientLevel）。
     w.vint(0x2B);
@@ -901,7 +902,7 @@ static bool WriteLoginPacketRaw(JNIEnv* env, jobject channel, jobject packet, jo
         LogText(logtext::LT_LOGIN_17, n);
     }
 
-    // 写原始 ByteBuf
+    // --- 写原始 ByteBuf ---
     // 网易 1.21.8 混淆/strip 了 io.netty.buffer.Unpooled（NoClassDefFoundError），
     // 优先用 B channel 自带的 allocator 分配 ByteBuf，逐级 fallback。
     jbyteArray arr = env->NewByteArray((jsize)w.b.size());
@@ -1014,6 +1015,7 @@ static bool WriteLoginPacketRaw(JNIEnv* env, jobject channel, jobject packet, jo
     return !failed;
 }
 
+// ---------------- v1.1.7.6: 原版 772 position 原始写包 ----------------
 static jobject NewFilledByteBuf(JNIEnv* env, jobject channel, const std::vector<uint8_t>& bytes) {
     jbyteArray arr = env->NewByteArray((jsize)bytes.size());
     if (!arr) return nullptr;
@@ -1118,6 +1120,7 @@ bool WritePositionPacketRaw(JNIEnv* env, jobject channel, jdouble x, jdouble y, 
     return !failed;
 }
 
+// ---------------- v1.1.8.0: 772 game_state_change 原始写包 ----------------
 bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel) {
     if (!channel) return false;
     RawByteWriter w;

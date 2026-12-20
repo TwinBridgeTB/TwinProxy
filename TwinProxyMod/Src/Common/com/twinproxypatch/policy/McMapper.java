@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import com.twinproxypatch.EncLoader;
 
-/* intermediary 类名/方法名/字段名集中映射表（空壳）。
+/* Vape Mapper 借鉴,intermediary 类名/方法名/字段名集中映射表（空壳）。
    实现体在 McMapperC，jar 里是密文。 */
 public final class McMapper {
 

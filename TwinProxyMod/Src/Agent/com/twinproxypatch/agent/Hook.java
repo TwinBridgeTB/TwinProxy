@@ -22,6 +22,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 
+// ==================== Hook.java ====================
 public final class Hook {
 
     private static volatile boolean initDone = false;
@@ -49,7 +50,7 @@ public final class Hook {
             initDone = true;
             try {
                 PatchConfig.load();
-                // v1.0.8.5: 版本映射表外置覆盖（twinproxypatch-mappings.json）
+                // v1.0.8.5: Vape Mapper 借鉴,版本映射表外置覆盖（twinproxypatch-mappings.json）
                 try {
                     java.nio.file.Path cf = PatchConfig.configFile();
                     McMapper.loadFromFile(cf != null && cf.getParent() != null ? cf.getParent() : null);
@@ -130,7 +131,7 @@ public final class Hook {
             if (com.twinproxypatch.handler.IdRewriteHandler.shouldRewriteNet(entries.size())) {
                 // v1.1.6.8: B 端 139 项表且 Via 未接管（B 跳过 STATUS 直连假服务器）时，
                 // D 透传的 A 端 1.21.8 ID 必须逆推成 B 端 ID，否则同号不同包直接断线：
-                //  实机 id=95 type=set_default_spawn_position 期望 154 字节只得 2 字节。
+                //   实机 id=95 type=set_default_spawn_position 期望 154 字节只得 2 字节。
                 int mapped = com.twinproxypatch.handler.IdRewriteHandler.mapAtoNet(netId);
                 if (mapped >= 0 && mapped != netId) {
                     id = mapped;
@@ -154,6 +155,13 @@ public final class Hook {
             entry = entries.get(id);
             Object type = accessor(entry, McMapper.get("method_entry_type"));
             typeName = String.valueOf(type);
+            // v1.2.9.9: 网易地图包整包丢弃。vanilla 解码器有时能解过去但对象是错的，
+            // 到 handle 就 Network Protocol Error，连栈都不留。
+            if (typeName.indexOf("map_item_data") >= 0) {
+                PatchCore.onPacketDropped();
+                buf.skipBytes(buf.readableBytes());
+                return makeNoopPacket(type);
+            }
             // v1.0.8.4: 包过滤规则引擎,isDropType 三布尔 + id==76 特判全部收进规则集（v1.1.1.6: 71→76）
             // v1.0.8.6: 决策经 StrategyGateway 转发,插件可覆盖（返回 DROP 吞包）
             PacketFilterRuleSet rules = currentRules();
@@ -185,6 +193,16 @@ public final class Hook {
                 }
                 return null;
             }
+            // v1.2.9.9: 网易负 id 地图包按类型兜底，任何异常都吞
+            if (typeName != null && typeName.indexOf("map_item_data") >= 0) {
+                PatchLog.warn("decode failed (map), swallowing: " + e);
+                buf.skipBytes(buf.readableBytes());
+                PatchCore.onPacketDropped();
+                if (entry != null) {
+                    return makeNoopPacket(accessor(entry, McMapper.get("method_entry_type")));
+                }
+                return null;
+            }
             // v1.0.9.5: 短包类解码失败（网易魔改短结构/Via 转换残缺）→ 吞包保连接
             if (isShortPacketError(e)) {
                 PatchLog.warn("decode failed (short packet), swallowing: " + e);
@@ -197,7 +215,7 @@ public final class Hook {
             }
             // v1.1.6.8: 字段错位型失败（跨版本包体与解码器字段表不符）→ 只吞这一个包保连接。
             // 形态：Not enough bytes in buffer, expected 154, but got 2
-            //       Non [a-z0-9/._-] character in path of location: minecraft:#AAAAAA
+            //        Non [a-z0-9/._-] character in path of location: minecraft:#AAAAAA
             if (isMalformedFieldError(e)) {
                 PatchLog.warn("decode failed (malformed field), swallowing: " + e);
                 buf.skipBytes(buf.readableBytes());
@@ -423,7 +441,7 @@ public final class Hook {
         return PacketFilterRuleSet.safe(c.policy.rules);
     }
 
-    /* v1.0.8.5: 当前 MC 版本（用于规则 minVersion/maxVersion 过滤）。 */
+    /* v1.0.8.5: Vape MinecraftVersionConstraint 借鉴,当前 MC 版本（用于规则 minVersion/maxVersion 过滤）。 */
     private static volatile String cachedVersion;
 
     public static String currentVersion() {
@@ -486,7 +504,9 @@ public final class Hook {
                     // v1.1.7.1: set_entity_data 的 serializer id 读到垃圾值（33554431）
                     // 1.21.11 在 EntityDataSerializers 里抛 "Unknown serializer type"
                     // 这类包已无法还原，整包丢弃（丢一次实体外观，不影响连接）
-                    || m.contains("Unknown serializer type")) {
+                    || m.contains("Unknown serializer type")
+                    // v1.2.9.9: ByteArray 长度读到超过剩余字节
+                    || m.contains("is bigger than allowed")) {
                 return true;
             }
         }
@@ -497,6 +517,10 @@ public final class Hook {
     private static boolean isShortPacketError(Throwable t) {
         for (Throwable cur = t; cur != null; cur = cur.getCause()) {
             if (cur instanceof IndexOutOfBoundsException) {
+                return true;
+            }
+            // v1.2.9.8: 长度字段读成垃圾（NBT byte array 长度为负）
+            if (cur instanceof NegativeArraySizeException) {
                 return true;
             }
             String m = cur.getMessage();
@@ -523,6 +547,7 @@ public final class Hook {
     }
 }
 
+// ==================== [merged] TwinProxyViaGuard.java ====================
 /* Via 前守卫,在 ViaFabricPlus 解码器之前拦截网易魔改/转换残缺包。 */
 @Sharable
 final class TwinProxyViaGuard extends ChannelInboundHandlerAdapter {

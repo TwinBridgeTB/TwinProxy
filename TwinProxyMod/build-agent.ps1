@@ -7,8 +7,8 @@ param(
     [string]$Version = ""
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
 $root = $PSScriptRoot
-. (Join-Path $root '..\TwinProxyMain\scripts\_env.ps1')
 $Javac = Get-JavacPath $Javac
 $Jar = Get-JarPath $Jar
 
@@ -19,8 +19,8 @@ if (-not $Version) {
     if (-not $Version) { throw '未传 -Version，且 TwinProxyMod\version.txt 不存在' }
 }
 
-# 编译日志统一落盘到 Bulidlogs
-$__logDir = Join-Path $projRoot 'Bulidlogs'
+# 编译日志统一落盘到 TwinProxy\Bulidlogs
+$__logDir = (Join-Path $projRoot 'Bulidlogs')
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -31,10 +31,14 @@ try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write
 # v1.1.5.1: 实例目录已改名为 DLL&JAR大项目测试（含中文与 &，路径一律用单引号）。
 # 写死 versions\DLL 时 Test-Path 会 throw "缺少构建依赖: ...client-intermediary.jar"，
 # 表面像依赖缺失，实际是目录改名。改为候选自动发现。
-$mcInst = Resolve-McInstance -Names @('1.21.11Fabric&DLL@Jar',
-                                      '1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
-                                      'DLL&JAR大项目测试',
-                                      'DLL') -Pattern '1.21.11*'
+$mcInst = ''
+foreach ($c in @((Join-Path $verDir '1.21.11Fabric&DLL@Jar'),
+                 (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
+                 (Join-Path $verDir 'DLL&JAR大项目测试'),
+                 (Join-Path $verDir 'DLL'))) {
+    if (Test-Path -LiteralPath $c) { $mcInst = $c; break }
+}
+if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例（候选目录均不存在）' }
 # v1.2.3.1: remappedJars 版本目录随 loader 升级变化（0.20.0→0.20.1），改为动态发现
 $ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -Filter 'minecraft-1.21.11-*' -ErrorAction SilentlyContinue |
          Sort-Object Name -Descending | Select-Object -First 1
@@ -144,7 +148,7 @@ if ($LASTEXITCODE -ne 0) { throw "jar 打包失败" }
 
 # ── ProGuard（keep 全部：字节码/反射硬编码引用类名，仅流程保留） ──
 $proguardJar = Join-Path $root "tools\proguard-7.4.2\lib\proguard.jar"
-$jdkBase = if ($jdk17) { Join-Path $jdk17 'jmods\java.base.jmod' } else { '' }
+$jdkBase = "D:\Java文件\Java 17\jmods\java.base.jmod"
 if (-not (Test-Path $proguardJar)) { throw "缺少 ProGuard: $proguardJar" }
 if (-not (Test-Path $jdkBase)) { throw "缺少 Java 17 jmod: $jdkBase" }
 $libs = @($jdkBase, $clientJar, $loaderJar, $gsonJar, $brigadierJar, $nettyBufferJar, $nettyCommonJar, $nettyCodecJar, $nettyTransportJar) |

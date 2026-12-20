@@ -14,7 +14,7 @@ public final class McMapperC {
     private static final Map<String, String> M = new HashMap<>();
 
     static {
-        // 类名（intermediary）
+        // ── 类名（intermediary） ──
         // v1.1.2.5: 已用 1.21.8 / 1.21.11 两份官方 intermediary（tiny v1）逐项核对，
         // 下列类名在两版中完全一致,intermediary 本身就是跨版本稳定的命名空间，
         // 所以不需要"第二套映射"，需要修的是原表里填错的值。
@@ -31,7 +31,7 @@ public final class McMapperC {
         // 导致 editConfig 的两个分支在 1.21.8 与 1.21.11 上都从未命中（死代码）。
         M.put("registry_handler", "net/minecraft/class_8732");   // method_52795 (class_8734)V
         M.put("tags_handler", "net/minecraft/class_8705");       // method_11126 (class_2790)V
-        // 方法名
+        // ── 方法名 ──
         M.put("method_read_packet_id", "method_53016");
         M.put("method_decode_body", "method_56425");
         // v1.1.5.0: 上行 A→B 改写落点。1.21.11 里 PacketEncoder(class_2545) 自己不写包 ID，
@@ -47,13 +47,13 @@ public final class McMapperC {
         M.put("method_on_registry_data", "method_52795");
         M.put("method_on_update_tags", "method_11126");
         M.put("method_tick", "method_1574");
-        // 字段名
+        // ── 字段名 ──
         M.put("field_packet_table", "field_48536");
         // v1.0.8.6: 内层 PacketDecoder（class_9136）的包 Entry 表（List）。
         // Hook.decode 主路径此前硬编码 field_48578，与"映射表外置可覆盖"设计
         // 自相矛盾,版本升级时改 JSON 即可，不再改源码。
         M.put("field_entry_table", "field_48578");
-        // 描述符（v1.1.2.5 外置，原来硬编码在 AgentTransformer 里）
+        // ── 描述符（v1.1.2.5 外置，原来硬编码在 AgentTransformer 里） ──
         // 这两条 desc 含 MC 类型，是真正会随版本漂移的部分；核对 1.21.8 / 1.21.11
         // 两版完全一致，但外置后版本升级只改 JSON，无需重编。
         M.put("desc_registry_data", "(Lnet/minecraft/class_8734;)V");

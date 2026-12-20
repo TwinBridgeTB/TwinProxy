@@ -173,9 +173,9 @@ public class BytecodeHardener {
             int baseLocal = Math.max(method.maxLocals, getMaxLocalIndex(method) + 1);
 
             // v1.1.4.3: 修正三处致命 bug（原来 59/61 个类全部静默回退）
-            // 1) IMUL 得 int，却直接 LSTORE 存 long → 栈类型不符，帧计算 getConcreteOutputType 越界
-            // 2) 每段只占 2 槽，但 long 占 2 槽 → 后一段的 int 与前一 long 的高槽冲突
-            // 3) 插到指令链最前会越过方法入口 LabelNode，破坏第一帧锚点
+            //  1) IMUL 得 int，却直接 LSTORE 存 long → 栈类型不符，帧计算 getConcreteOutputType 越界
+            //  2) 每段只占 2 槽，但 long 占 2 槽 → 后一段的 int 与前一 long 的高槽冲突
+            //  3) 插到指令链最前会越过方法入口 LabelNode，破坏第一帧锚点
             AbstractInsnNode pos = method.instructions.getFirst();
             while (pos != null && (pos.getType() == AbstractInsnNode.LABEL
                     || pos.getType() == AbstractInsnNode.LINE

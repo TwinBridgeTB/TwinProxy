@@ -1,6 +1,6 @@
 package com.twinproxypatch.policy;
 
-/* 包过滤动作（借鉴 包过滤 的 InventoryFilterAction 设计）： */
+/* 包过滤动作（借鉴 Vape InvCleaner 的 InventoryFilterAction 设计）： */
 public enum PacketFilterAction {
 
     PASS("pass", "透传"),

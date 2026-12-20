@@ -154,7 +154,7 @@ static const char* const kTexts[LT_COUNT] = {
     /* LT_DUMP_13       */ "[A-CLOSE] no target A connection cached; nothing to close",
     /* LT_DUMP_14       */ "[A-CLOSE] Connection.channel is null (not yet channelActive?)",
     /* LT_DUMP_15       */ "[A-CLOSE] A's netty channel to remote server closed directly",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.2.9.7 loaded (build %s %s)",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.0.3 loaded (build %s %s)",
     /* LT_BSERVER_10    */ "BServer: defining Java bindings (init/handler/refs)",
     /* LT_BSERVER_11    */ "BServer: bindings ready=%d",
     /* LT_BSERVER_12    */ "BServer: calling bindServer",
@@ -436,7 +436,7 @@ static const char* const kTextsZh[LT_COUNT] = {
     /* LT_DUMP_13       */ "[关闭A] 未缓存目标 A 连接，无需关闭",
     /* LT_DUMP_14       */ "[关闭A] Connection.channel 为空（尚未 channelActive？）",
     /* LT_DUMP_15       */ "[关闭A] 已直接关闭 A 通往远端服务器的 netty 通道",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.2.9.7 已加载（构建 %s %s）",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.0.3 已加载（构建 %s %s）",
     /* LT_BSERVER_10    */ "假服务器：正在定义 Java 绑定（init/handler/refs）",
     /* LT_BSERVER_11    */ "假服务器：绑定就绪=%d",
     /* LT_BSERVER_12    */ "假服务器：正在调用 bindServer",
@@ -635,6 +635,57 @@ const char* TextOfZh(LogId id) {
 
 } // namespace logtext
 
+// v1.2.10.1: 读注入器写下的 EXE 目录（%APPDATA%\TwinProxy\exe_dir.txt）。
+// 这个 DLL 是释放到 %TEMP% 再反射加载的，GetModuleFileNameA(自身) 拿到的是 Temp，
+// 拿不到用户真正存放 EXE 的目录，所以日志落点必须由注入器告知。
+static bool LogReadExeDir(char* out, DWORD cap) {
+    if (!out || cap == 0) return false;
+    out[0] = 0;
+    char appdata[MAX_PATH];
+    DWORD n = GetEnvironmentVariableA("APPDATA", appdata, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return false;
+    char file[MAX_PATH];
+    int f = snprintf(file, sizeof(file), "%s\\TwinProxy\\exe_dir.txt", appdata);
+    if (f <= 0 || (size_t)f >= sizeof(file)) return false;
+    HANDLE h = CreateFileA(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    char buf[MAX_PATH];
+    ZeroMemory(buf, sizeof(buf));
+    DWORD rd = 0;
+    ReadFile(h, buf, (DWORD)sizeof(buf) - 1, &rd, NULL);
+    CloseHandle(h);
+    if (rd == 0) return false;
+    buf[rd] = 0;
+    while (rd > 0 && (buf[rd - 1] == '\r' || buf[rd - 1] == '\n' || buf[rd - 1] == ' ')) {
+        buf[--rd] = 0;
+    }
+    if (!buf[0]) return false;
+    lstrcpynA(out, buf, cap);
+    return true;
+}
+
+// Java 端（Mod/Agent/Renderer）不知道 DLL 装在哪个盘，靠这个文件对齐日志目录。
+// 内容就一行绝对路径，读的时候 trim 掉换行。
+static void LogWriteDirHint(const char* dir) {
+    char appdata[MAX_PATH];
+    DWORD n = GetEnvironmentVariableA("APPDATA", appdata, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return;
+    char dirPath[MAX_PATH];
+    int d = snprintf(dirPath, sizeof(dirPath), "%s\\TwinProxy", appdata);
+    if (d <= 0 || (size_t)d >= sizeof(dirPath)) return;
+    CreateDirectoryA(dirPath, NULL);
+    char file[MAX_PATH];
+    int f = snprintf(file, sizeof(file), "%s\\logs_path.txt", dirPath);
+    if (f <= 0 || (size_t)f >= sizeof(file)) return;
+    HANDLE fh = CreateFileA(file, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (fh == INVALID_HANDLE_VALUE) return;
+    DWORD wrote = 0;
+    WriteFile(fh, dir, (DWORD)strlen(dir), &wrote, NULL);
+    CloseHandle(fh);
+}
+
 // 日志输出实现（v1.1.6.7 从 env.cpp 整体迁入）：时间戳 + SRW 线程锁 +
 static void LogToVImpl(const char* fmt, va_list ap_src, const char* prefix) {
     static SRWLOCK lock = SRWLOCK_INIT;
@@ -666,6 +717,22 @@ static void LogToVImpl(const char* fmt, va_list ap_src, const char* prefix) {
                 int n = snprintf(buf, sizeof(buf), "%s\\TwinProxy.log", envDir);
                 if (n > 0 && (size_t)n < sizeof(buf)) {
                     h = tryOpen(buf);
+                }
+            }
+        }
+
+        if (h == INVALID_HANDLE_VALUE) {
+            // v1.2.10.1: 日志落"注入器 EXE 同目录\Logs"，并把该目录写给 Java 端
+            char exeDir[MAX_PATH];
+            if (LogReadExeDir(exeDir, sizeof(exeDir))) {
+                int d2 = snprintf(buf, sizeof(buf), "%s\\Logs", exeDir);
+                if (d2 > 0 && (size_t)d2 < sizeof(buf)) {
+                    CreateDirectoryA(buf, NULL);
+                    LogWriteDirHint(buf);
+                    int f3 = snprintf(buf, sizeof(buf), "%s\\Logs\\TwinProxy.log", exeDir);
+                    if (f3 > 0 && (size_t)f3 < sizeof(buf)) {
+                        h = tryOpen(buf);
+                    }
                 }
             }
         }
@@ -707,15 +774,8 @@ static void LogToVImpl(const char* fmt, va_list ap_src, const char* prefix) {
         }
 
         if (h == INVALID_HANDLE_VALUE) {
-            // 3) 最后一档走 %LOCALAPPDATA%\TwinProxy。以前写 C:\ 根目录，非管理员必然失败，日志全丢
-            const char* lad = getenv("LOCALAPPDATA");
-            if (lad && *lad && strlen(lad) + 32 < MAX_PATH) {
-                lstrcpynA(buf, lad, MAX_PATH);
-                lstrcatA(buf, "\\TwinProxy");
-                CreateDirectoryA(buf, NULL);
-                lstrcatA(buf, "\\TwinProxy.log");
-                h = tryOpen(buf);
-            }
+            lstrcpynA(buf, "C:\\TwinProxy.log", MAX_PATH);
+            h = tryOpen(buf);
         }
 
         if (h != INVALID_HANDLE_VALUE) {
@@ -728,15 +788,7 @@ static void LogToVImpl(const char* fmt, va_list ap_src, const char* prefix) {
         LARGE_INTEGER fsize;
         if (GetFileSizeEx(h, &fsize) && fsize.QuadPart > 10LL * 1024 * 1024) {
             // v1.0.8.2: 轮转一律沿用首次打开的实际路径（s_curPath），不再重新解析
-            if (!s_curPath[0]) {
-                char t[MAX_PATH];
-                if (GetTempPathA(MAX_PATH, t) > 0 && lstrlenA(t) < MAX_PATH - 9) {
-                    lstrcpynA(s_curPath, t, MAX_PATH - 9);
-                    lstrcatA(s_curPath, "TwinProxy.log");
-                } else {
-                    lstrcpynA(s_curPath, "TwinProxy.log", MAX_PATH - 9);
-                }
-            }
+            if (!s_curPath[0]) lstrcpynA(s_curPath, "C:\\TwinProxy.log", MAX_PATH);
             char old[MAX_PATH];
             // v1.1.9.1: s_curPath 可能顶到 MAX_PATH-1，lstrcpynA 之后再 lstrcatA(".old.log")
             // 会越过 old[] 末尾。这里先给后缀留 9 字节（".old.log" 8 + 结尾 0）。
@@ -790,8 +842,8 @@ void LogToV(const char* fmt, va_list ap_src) {
 }
 
 // v1.1.6.9: 日志语言模式 -
-//  TWINPROXY_LOG_LANG=dual（默认）英文原文 + 中文译文两行
-//  =en 仅英文（旧行为，日志体积最小）；=zh 仅中文
+//   TWINPROXY_LOG_LANG=dual（默认）英文原文 + 中文译文两行
+//   =en 仅英文（旧行为，日志体积最小）；=zh 仅中文
 static int LogLangMode() {
     static int mode = -1;   // 0=dual 1=en 2=zh
     if (mode < 0) {

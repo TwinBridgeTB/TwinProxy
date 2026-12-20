@@ -31,7 +31,7 @@ public final class IdRewriteHandler {
     private static final int[] NET_TO_A = new int[256];
     static {
         java.util.Arrays.fill(NET_TO_A, -2);
-        // B 端 1.21.11 -> A 端 1.21.8（S→C 反向映射，实测表生成）
+        // ---- B 端 1.21.11 -> A 端 1.21.8（S→C 反向映射，实测表生成） ----
         // 数据来源：网易客户端 jar 实解（1.21.8 srg / 1.21.11 patched），两端均等于 Mojang 原版表
         // 134 项一一对应；A 端不存在的 5 个包保持 -2
         NET_TO_A[30] = 26;

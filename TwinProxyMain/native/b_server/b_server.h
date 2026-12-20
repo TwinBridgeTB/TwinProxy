@@ -24,7 +24,7 @@ bool BServer_IsLoginIntention(JNIEnv* env, jobject packet);
 bool BServer_WaitForBConnected(int timeoutMs);
 bool BServer_BlockAMainThreadUntilBConnected(JNIEnv* env);
 
-// login_handoff.h
+// ---- [merged] login_handoff.h ----
 #include <atomic>
 #include <chrono>
 
@@ -65,7 +65,7 @@ private:
     Clock::time_point deadline_{};
 };
 
-// team_state.h
+// ---- [merged] team_state.h ----
 #include <algorithm>
 #include <string>
 #include <unordered_map>
@@ -132,7 +132,7 @@ class TeamState {
     std::unordered_map<Name, Name> members_;
 };
 
-// internal.h：原私有接口头，现已并入本文件
+// ---- [merged] internal.h：原私有接口头，现已并入本文件 ----
 #include "../jni/jni_strings.h"
 #include "jvm/jvm_api.h"
 #include <chrono>
@@ -177,7 +177,7 @@ int StreamRegistryDataToB(JNIEnv* env, jobject ch);
 
 } // namespace proxy_server
 
-// bindings.h
+// ---- [merged] bindings.h ----
 #include "proxy.h"
 
 namespace proxy_server {
@@ -339,7 +339,7 @@ struct JavaBindings {
     jmethodID cplGetConnectionMid = nullptr;
     jmethodID teleportAckId = nullptr;
 
-    // 1.21.8 protocol machinery
+    // ---- 1.21.8 protocol machinery ----
     jclass packetDecoderCls = nullptr;
     jmethodID packetDecoderCtor = nullptr;        // (ProtocolInfo)V
     jclass packetEncoderCls = nullptr;
@@ -392,18 +392,18 @@ struct JavaBindings {
     jobject clientIntentLogin = nullptr;
     jobject clientIntentStatus = nullptr;
 
-    // 1.21.8 snapshot helpers
+    // ---- 1.21.8 snapshot helpers ----
     jobject vec3Zero = nullptr;                   // Vec3.ZERO
     jobject entityTypePlayer = nullptr;           // EntityType.PLAYER
 
-    // v1.1.1.2: policy rewrite 桥（NoopBridge）
+    // ---- v1.1.1.2: policy rewrite 桥（NoopBridge）----
     jclass noopBridgeCls = nullptr;               // com.twinproxypatch.NoopBridge
     jmethodID noopBridgeMakeMid = nullptr;        // makeNoop(Object)Object
 };
 
 } // namespace proxy_server
 
-// state.h
+// ---- [merged] state.h ----
 #include <atomic>
 #include <condition_variable>
 #include <mutex>

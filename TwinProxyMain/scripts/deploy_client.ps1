@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_env.ps1')
 
 $main    = Split-Path $PSScriptRoot -Parent          # TwinProxyMain
-$proj    = Split-Path $main -Parent                  # 仓库根
+$proj    = Split-Path $main -Parent                  # TwinProxy
 $modRoot = Join-Path $proj "TwinProxyMod"
 $modJar  = Join-Path $modRoot "TwinProxyPatch-$Version.jar"
 $agentJar= Join-Path $modRoot "TwinProxyAgent-$Version.jar"
@@ -24,14 +24,19 @@ if (-not $SkipAgent -and -not (Test-Path -LiteralPath $agentJar)) { throw "缺�
 # 旧版写死 DLL 时，目录一改名 Test-Path 就 throw，而 build_all 用 try/catch
 # 把它吞成一句"警告"，表现为构建全过、jar 实际没部署。
 if (-not $ClientDir) {
-    $ClientDir = Resolve-McInstance -Names @('1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
-                                             'DLL&JAR大项目测试',
-                                             'DLL') -Pattern '1.21.8*'
+    $cands = @(
+        (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
+        (Join-Path $verDir 'DLL&JAR大项目测试'),
+        (Join-Path $verDir 'DLL')
+    )
+    foreach ($c in $cands) {
+        if (Test-Path -LiteralPath $c) { $ClientDir = $c; break }
+    }
 }
 if (-not $ClientDir) { throw "客户端实例目录未找到：候选目录全部不存在" }
 if (-not (Test-Path -LiteralPath $ClientDir)) { throw "客户端实例不存在: $ClientDir" }
 
-# 2026-12-03: 临时/备份目录统一到 <TwinProxy>\Temp（原来落到父级 1.21.8injector\Temp）。
+# 临时/备份统一放 <TwinProxy>\Temp 下，按时间戳分目录
 $bakRoot = Join-Path $proj ("Temp\DeployBak\" + (Get-Date -Format "yyyyMMdd_HHmmss"))
 $modsDir = Join-Path $ClientDir "mods"
 $agentDir= Join-Path $ClientDir "twinproxy"

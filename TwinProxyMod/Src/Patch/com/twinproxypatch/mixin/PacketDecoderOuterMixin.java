@@ -84,6 +84,10 @@ public abstract class PacketDecoderOuterMixin {
             if (cur instanceof IndexOutOfBoundsException) {
                 return true;
             }
+            // v1.2.9.8: 长度字段读成垃圾（NBT byte array 长度为负）
+            if (cur instanceof NegativeArraySizeException) {
+                return true;
+            }
             String m = cur.getMessage();
             if (m != null && (m.contains("exceeds writerIndex") || m.contains("fewer than readable")
                     || m.contains("Length is fewer"))) {

@@ -214,7 +214,7 @@ public final class PatchGui {
         root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         window.setContentPane(root);
 
-        // 顶部诊断条（实时刷新） + 一键 Jar 诊断
+        // ---- 顶部诊断条（实时刷新） + 一键 Jar 诊断 ----
         JPanel topBar = new JPanel(new BorderLayout(8, 0));
         diagLabel = new JLabel();
         diagLabel.setFont(zhFont(Font.PLAIN, 12));
@@ -314,6 +314,7 @@ public final class PatchGui {
         diagTimer.start();
     }
 
+    // ================= 功能开关 =================
 
     private static JPanel buildToggles() {
         JPanel panel = new JPanel();
@@ -449,6 +450,7 @@ public final class PatchGui {
         }
     }
 
+    // ================= 辅助 =================
 
 
     private static String diagnosticText() {

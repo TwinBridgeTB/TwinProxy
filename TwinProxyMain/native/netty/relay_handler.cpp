@@ -407,7 +407,7 @@ bool RelayHandler_DetachAll(JNIEnv* env) {
     return g_pipelines.empty();
 }
 
-// connection_hook.cpp（原独立编译单元，已并入本文件）
+//  [merged] connection_hook.cpp（原独立编译单元，已并入本文件）
 
 #include <stdexcept>
 

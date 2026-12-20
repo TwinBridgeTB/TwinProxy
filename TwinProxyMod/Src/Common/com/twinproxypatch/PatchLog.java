@@ -45,6 +45,22 @@ public final class PatchLog {
         return null;
     }
 
+    /** v1.2.10.0: DLL 在 exe 同目录建 Logs 后会把路径写进 logs_path.txt，Java 端跟着用同一个目录 */
+    private static String logDirHint() {
+        try {
+            String home = System.getProperty("user.home");
+            if (home != null && !home.isEmpty()) {
+                Path hint = Paths.get(home, "AppData", "Roaming", "TwinProxy", "logs_path.txt");
+                if (Files.exists(hint)) {
+                    String v = new String(Files.readAllBytes(hint), StandardCharsets.UTF_8).trim();
+                    if (!v.isEmpty()) return v;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     /** v1.0.8.2: 解析日志目录（显式配置 > 环境变量 > paths.ini 项目根 > 游戏目录 logs） */
     static String resolveLogDir(String configured) {
         if (configured != null && !configured.isEmpty() && !"auto".equalsIgnoreCase(configured)) {
@@ -52,6 +68,8 @@ public final class PatchLog {
         }
         String envDir = System.getenv("TWINPROXY_LOG_DIR");
         if (envDir != null && !envDir.isEmpty()) return envDir;
+        String hint = logDirHint();
+        if (hint != null) return hint;
         Path root = projectRoot();
         if (root != null) return root.resolve("logs").toString();
         try {

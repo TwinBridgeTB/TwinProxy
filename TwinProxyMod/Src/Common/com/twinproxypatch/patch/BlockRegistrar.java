@@ -105,9 +105,9 @@ public final class BlockRegistrar {
                 // v1.2.0.14: 1.21.11 的 Block 构造器强制要求 Properties 已经 setId，
                 // 否则构造内部直接抛异常（实测 2185 个方块全 InvocationTargetException，
                 // 日志里只看到包装类名看不到真因）。
-                //  ResourceKey.createRegistryKey = class_5321.method_29180(Identifier)
-                //  ResourceKey.create              = class_5321.method_29179(ResourceKey, Identifier)
-                //  Properties.setId                = class_4970$class_2251.method_63500(ResourceKey)
+                //   ResourceKey.createRegistryKey = class_5321.method_29180(Identifier)
+                //   ResourceKey.create              = class_5321.method_29179(ResourceKey, Identifier)
+                //   Properties.setId                = class_4970$class_2251.method_63500(ResourceKey)
                 Class<?> keyCls = Class.forName("net.minecraft.class_5321");
                 Method createRegistryKey = keyCls.getMethod("method_29180", idCls);
                 Method createKey = keyCls.getMethod("method_29179", keyCls, idCls);

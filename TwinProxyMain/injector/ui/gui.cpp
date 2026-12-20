@@ -31,13 +31,9 @@ void StopWebPanelExe(void);
 // 文字发虚，故 Win10 一律不启用（自动回到不透明深色渐变，文字清晰）。
 static BOOL g_acrylic = FALSE;
 static void EnableAcrylic(HWND hwnd) {
+    // 纯白主题：不启用亚克力，磨砂会把白底压成灰
     g_acrylic = FALSE;
-    // Win11 22000+: DWMWA_SYSTEMBACKDROP_TYPE = 38, DWMSBT_TRANSIENTWINDOW = 3 (Acrylic 半透明磨砂)
-    DWORD bd = 3;
-    if (SUCCEEDED(DwmSetWindowAttribute(hwnd, 38, &bd, sizeof(bd)))) {
-        g_acrylic = TRUE;
-    }
-    // 失败（Win10 / 老版本）→ 不启用，保持不透明深色渐变
+    (void)hwnd;
 }
 
 // v1.2.0.1: 释放内存重写。旧实现的三个毛病：
@@ -117,28 +113,28 @@ int  a_process_candidate_count(void);
 #define MIN_W 560
 #define MIN_H 500
 
-// TwinProxy 品牌配色（蓝色渐变背景 + 青蓝/紫红点缀）
-static const COLORREF C_BG_TOP   = RGB(0x07, 0x10, 0x28);   // 顶部深蓝
-static const COLORREF C_BG_BOT   = RGB(0x4E, 0x8F, 0xC9);   // 底部浅蓝
-static const COLORREF C_BG_GLOW  = RGB(0x14, 0x24, 0x48);   // 标题区微光带
-static const COLORREF C_PANEL    = RGB(0x0D, 0x19, 0x33);  // 列表面板（深蓝）
-static const COLORREF C_PANEL_EDGE = RGB(0x24, 0x3A, 0x66);
-static const COLORREF C_ROW_HOVER  = RGB(0x18, 0x2C, 0x4E);
-static const COLORREF C_ROW_SEL_TOP= RGB(0x14, 0x3A, 0x66);
-static const COLORREF C_ROW_SEL_BOT= RGB(0x1E, 0x2E, 0x5A);
-static const COLORREF C_TEXT     = RGB(0xE6, 0xEC, 0xF4);
-static const COLORREF C_TEXT_DIM = RGB(0x9A, 0xAB, 0xC0);
-static const COLORREF C_TEXT_DARK= RGB(0x0E, 0x20, 0x3C);   // 浅蓝底上的深色文字
-static const COLORREF C_TEXT_FAINT = RGB(0x4A, 0x5E, 0x7A);
-static const COLORREF C_CYAN     = RGB(0x2B, 0xE3, 0xFA);
-static const COLORREF C_CYAN_D   = RGB(0x0E, 0x86, 0xC7);
-static const COLORREF C_BLUE     = RGB(0x3B, 0x82, 0xF6);
-static const COLORREF C_BLUE_HI  = RGB(0x5A, 0x9A, 0xFF);
-static const COLORREF C_PURPLE   = RGB(0xB0, 0x66, 0xFF);
-static const COLORREF C_PURPLE_D = RGB(0x7C, 0x2D, 0xE8);
-static const COLORREF C_PURPLE_HI= RGB(0xC6, 0x8A, 0xFF);
-static const COLORREF C_GREEN    = RGB(0x34, 0xD3, 0x99);
-static const COLORREF C_BORDER   = RGB(0x2E, 0x3E, 0x60);
+// ---- 深灰主题（炭灰底 + 深色卡片 + 蓝紫点缀）----
+static const COLORREF C_BG_TOP   = RGB(0x2B, 0x2B, 0x2E);
+static const COLORREF C_BG_BOT   = RGB(0x2B, 0x2B, 0x2E);
+static const COLORREF C_BG_GLOW  = RGB(0x2B, 0x2B, 0x2E);
+static const COLORREF C_PANEL    = RGB(0x34, 0x34, 0x39);
+static const COLORREF C_PANEL_EDGE = RGB(0x45, 0x45, 0x4C);
+static const COLORREF C_ROW_HOVER  = RGB(0x40, 0x40, 0x47);
+static const COLORREF C_ROW_SEL_TOP= RGB(0x3A, 0x4C, 0x68);
+static const COLORREF C_ROW_SEL_BOT= RGB(0x32, 0x42, 0x5C);
+static const COLORREF C_TEXT     = RGB(0xEC, 0xEC, 0xEF);
+static const COLORREF C_TEXT_DIM = RGB(0xAE, 0xAE, 0xB6);
+static const COLORREF C_TEXT_DARK= RGB(0xEC, 0xEC, 0xEF);
+static const COLORREF C_TEXT_FAINT = RGB(0x8E, 0x8E, 0x97);
+static const COLORREF C_CYAN     = RGB(0x0E, 0x9B, 0xB8);
+static const COLORREF C_CYAN_D   = RGB(0x0A, 0x78, 0x91);
+static const COLORREF C_BLUE     = RGB(0x2F, 0x6F, 0xE0);
+static const COLORREF C_BLUE_HI  = RGB(0x4A, 0x88, 0xF0);
+static const COLORREF C_PURPLE   = RGB(0x7B, 0x4D, 0xE0);
+static const COLORREF C_PURPLE_D = RGB(0x64, 0x38, 0xCC);
+static const COLORREF C_PURPLE_HI= RGB(0x8B, 0x5C, 0xF0);
+static const COLORREF C_GREEN    = RGB(0x1F, 0x9E, 0x6A);
+static const COLORREF C_BORDER   = RGB(0xDF, 0xE3, 0xE8);
 
 // 背景呼吸动画：中间色带在深蓝↔浅蓝之间缓慢流动
 static double g_animPhase = 0.0;
@@ -349,7 +345,7 @@ static void RunInjection(DWORD pid, HWND status) {
     CloseHandle(h);
 }
 
-// 绘制工具
+// ---- 绘制工具 ----
 static void FillGradientRect(HDC dc, const RECT* rc, COLORREF top, COLORREF bot) {
     TRIVERTEX tv[2] = {
         { rc->left, rc->top,
@@ -387,7 +383,7 @@ static void DrawRoundButton(HDC dc, const RECT* rc, COLORREF fillTop, COLORREF f
     // 2) 光晕层：hover 时外扩 2px 的圆角描边
     if (hover) {
         RECT glow = { rc->left - 2, rc->top - 2, rc->right + 2, rc->bottom + 2 };
-        HGDIOBJ oldPen = SelectObject(dc, CreatePen(PS_SOLID, 2, RGB(0x3D, 0x5A, 0x8C)));
+        HGDIOBJ oldPen = SelectObject(dc, CreatePen(PS_SOLID, 2, RGB(0xD5, 0xDD, 0xE8)));
         HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         RoundRect(dc, glow.left, glow.top, glow.right, glow.bottom, r + 2, r + 2);
         DeleteObject(SelectObject(dc, oldPen));
@@ -395,7 +391,7 @@ static void DrawRoundButton(HDC dc, const RECT* rc, COLORREF fillTop, COLORREF f
     }
     FillRoundRectGrad(dc, rc, r, pressed ? fillBot : fillTop, pressed ? fillTop : fillBot);
     // 高亮描边
-    DrawRoundBorder(dc, rc, r, hover ? RGB(0x66, 0x9A, 0xCC) : C_BORDER, 1);
+    DrawRoundBorder(dc, rc, r, hover ? RGB(0x9A, 0xB4, 0xD8) : C_BORDER, 1);
     // 文字
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, txtColor);
@@ -419,12 +415,11 @@ static void DrawListItem(HDC dc, const RECT* rc, int index, BOOL selected, BOOL 
     const int rowR = 10;
     if (selected) {
         FillRoundRectGrad(dc, &row, rowR, C_ROW_SEL_TOP, C_ROW_SEL_BOT);
-        DrawRoundBorder(dc, &row, rowR, RGB(0x2E, 0x6A, 0x9C), 1);
+        DrawRoundBorder(dc, &row, rowR, RGB(0xC2, 0xD8, 0xF2), 1);
     } else if (hover) {
-        FillRoundRectGrad(dc, &row, rowR, RGB(0x1A, 0x35, 0x60), RGB(0x14, 0x28, 0x4A));
+        FillRoundRectGrad(dc, &row, rowR, C_ROW_HOVER, C_ROW_HOVER);
     } else {
-        // v1.0.6.2: 渐变蓝主题应用到列表（从上到下深蓝→浅蓝）
-        FillRoundRectGrad(dc, &row, rowR, RGB(0x0F, 0x1E, 0x3A), RGB(0x14, 0x26, 0x48));
+        FillRoundRectGrad(dc, &row, rowR, C_PANEL, C_PANEL);
     }
 
     // 类型圆点（A=青蓝实心，B=灰，C=琥珀）
@@ -456,7 +451,7 @@ static void DrawListItem(HDC dc, const RECT* rc, int index, BOOL selected, BOOL 
 
     // 窗口标题（主文字，超出省略）
     SelectObject(dc, g_font);
-    SetTextColor(dc, selected ? C_TEXT : (hover ? C_TEXT : RGB(0xC8, 0xD2, 0xE0)));
+    SetTextColor(dc, selected ? C_TEXT : (hover ? C_TEXT : RGB(0xD8, 0xD8, 0xDE)));
     RECT titleRc = { row.left + 212, row.top, row.right - 8, row.bottom };
     DrawTextW(dc, it->title, -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     SelectObject(dc, oldF);
@@ -511,7 +506,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         BOOL dark = TRUE;
         DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/,
                               &dark, sizeof(dark));
-        EnableAcrylic(hwnd);  // v1.0.8.6: 亚克力玻璃背景
+        EnableAcrylic(hwnd);
 
         g_hTitle = CreateWindowW(L"STATIC", L"TwinProxy 我的世界端口包转发注入",
                                  WS_CHILD | WS_VISIBLE, 40, 10, MIN_W - 56, 30, hwnd, (HMENU)IDC_TITLE, NULL, NULL);
@@ -525,7 +520,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         HWND status = CreateWindowW(L"STATIC", L"准备就绪。",
                                     WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 16, MIN_H - 156, MIN_W - 32 - 220 - 16, 18,
                                     hwnd, (HMENU)IDC_STATUS, NULL, NULL);
-        HWND ver = CreateWindowW(L"STATIC", L"v1.2.9.7 · TwinBridgeTB",
+        HWND ver = CreateWindowW(L"STATIC", L"v1.3.0.3 · TwinBridgeTB",
                                  WS_CHILD | WS_VISIBLE | SS_RIGHT, MIN_W - 220, MIN_H - 156, 204, 18,
                                  hwnd, (HMENU)IDC_VER, NULL, NULL);
         {   // 按钮初始坐标与 WM_SIZE 完全一致
@@ -556,8 +551,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         SendMessageW(GetDlgItem(hwnd, IDC_OPTIMIZE), WM_SETFONT, (WPARAM)g_font, TRUE);
         RefreshProcessList(list);
         g_hMain = hwnd;   // v1.2.7.4: 卸载回执线程投消息用
-        // 背景呼吸动画（20fps 色带流动）
-        SetTimer(hwnd, ANIM_TIMER_ID, 50, NULL);
+        // 纯白底不需要背景呼吸动画，定时器不再启动
         // v1.0.5.2: 进程列表每 2 秒自动刷新（保留选中 PID）
         SetTimer(hwnd, LIST_TIMER_ID, 2000, NULL);
         break;
@@ -617,31 +611,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         HDC dc = (HDC)wParam;
         RECT rc;
         GetClientRect(hwnd, &rc);
-        if (!g_acrylic) {
-            // 不透明模式（Win10 无亚克力 API）：恢复呼吸渐变（v1.0.3.0 视觉）
-            int h = rc.bottom;
-            double wave = 0.5 + 0.5 * sin(g_animPhase);
-            COLORREF mix = LerpColor(C_BG_TOP, C_BG_BOT, 0.42 + 0.30 * wave);
-            RECT half = { 0, 0, rc.right, h / 2 };
-            FillGradientRect(dc, &half, C_BG_TOP, mix);
-            half.top = h / 2; half.bottom = h;
-            FillGradientRect(dc, &half, mix, C_BG_BOT);
-        }
-        // 两种模式都保留：标题区微光带 + 品牌叠影（亚克力模式下浮在磨砂背景上）
-        {
-            USHORT r0 = (USHORT)(GetRValue(C_BG_GLOW) * 257);
-            USHORT g0 = (USHORT)(GetGValue(C_BG_GLOW) * 257);
-            USHORT b0 = (USHORT)(GetBValue(C_BG_GLOW) * 257);
-            TRIVERTEX tv[3] = {
-                { 0, 0, r0, g0, b0, 0 },
-                { rc.right, 0, r0, g0, b0, 0 },
-                { rc.right, 58, (USHORT)(GetRValue(C_BG_TOP) * 257),
-                  (USHORT)(GetGValue(C_BG_TOP) * 257), (USHORT)(GetBValue(C_BG_TOP) * 257), 0 },
-            };
-            GRADIENT_TRIANGLE gt = { 0, 1, 2 };
-            GradientFill(dc, tv, 3, &gt, 1, GRADIENT_FILL_TRIANGLE);
-        }
-        // 品牌叠影方块（青蓝 + 紫红错位叠放）
+        // 纯白底：整窗刷白，不再画渐变与标题微光带
+        HBRUSH white = CreateSolidBrush(C_BG_TOP);
+        FillRect(dc, &rc, white);
+        DeleteObject(white);
+        // 品牌叠影方块（青 + 紫，白底上留一点识别度）
         HBRUSH cb = CreateSolidBrush(C_CYAN);
         HBRUSH pb = CreateSolidBrush(C_PURPLE);
         RECT sq = { 16, 16, 28, 28 };
@@ -697,7 +671,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             if (id == IDC_INJECT) {
                 DrawRoundButton(dis->hDC, &dis->rcItem,
                                 g_hoverInject ? C_CYAN : C_BLUE, C_CYAN_D,
-                                L"注入选中进程", RGB(0x05, 0x14, 0x2A), pressed, g_hoverInject);
+                                L"注入选中进程", RGB(0xFF, 0xFF, 0xFF), pressed, g_hoverInject);
             } else if (id == IDC_REFRESH) {
                 DrawRoundButton(dis->hDC, &dis->rcItem,
                                 g_hoverRefresh ? C_PURPLE_HI : C_PURPLE_D, C_PURPLE_D,

@@ -16,8 +16,7 @@ import java.util.Map;
 public final class GeoModelHot {
 
     public static final String DEFAULT_DIR =
-            
-                    + "\\assets\\twinproxypatch\\geo";
+            new File(System.getProperty("user.dir"), "assets/twinproxypatch").getPath()
                     + "\\assets\\twinproxypatch\\geo";
 
     private static final Map<String, Long> MTIME = new HashMap<>();

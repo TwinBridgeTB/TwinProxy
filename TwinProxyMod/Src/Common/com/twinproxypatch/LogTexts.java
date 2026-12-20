@@ -77,7 +77,7 @@ public final class LogTexts {
     };
 
     private static final String[][] PAIRS = {
-            // 入口 / 配置
+            // ===== 入口 / 配置 =====
             { "【入口】自定义方块注册结果: 已注册 ", "[entry] custom block registration: registered " },
             { "【入口】自定义方块注册异常: ", "[entry] custom block registration threw: " },
             { "【入口】初始化失败: ", "[entry] init failed: " },
@@ -90,7 +90,7 @@ public final class LogTexts {
             { "日志路径: ", "log path: " },
             { "【加固】完整性校验失败，拒绝初始化", "[hardening] integrity check failed, init aborted" },
 
-            // 容错 / 注册表
+            // ===== 容错 / 注册表 =====
             { "【容错汇总】被跳过注册表（B 端缺失这些数据域）: ", "[tolerance-summary] skipped registries (missing on B side): " },
             { "【容错汇总】注册表: 成功 ", "[tolerance-summary] registries: ok " },
             { "【容错】跳过", "[tolerance] skipped" },
@@ -100,7 +100,7 @@ public final class LogTexts {
             { "[reg-mixin] 容错开关异常（按开处理）: ", "[reg-mixin] tolerance toggle threw (treat as on): " },
             { "[reg-mixin] handleRegistryData enter key=", "[reg-mixin] handleRegistryData enter key=" },
 
-            // 方块表 / 注册 / 重映射
+            // ===== 方块表 / 注册 / 重映射 =====
             { "blockreg: 初始化失败，保持泥土占位: ", "blockreg: init failed, keeping dirt placeholder: " },
             { "blockreg: 自定义方块 id ", "blockreg: custom block id " },
             { "blockreg: 已注册 ", "blockreg: registered " },
@@ -125,14 +125,14 @@ public final class LogTexts {
             { "chunkremap: chunk=", "chunkremap: chunk=" },
             { "chunkremap: [chunk @ ", "chunkremap: [chunk @ " },
 
-            // 下行 / 上行改写
+            // ===== 下行 / 上行改写 =====
             { "idrw: 上行未匹配 id=", "idrw: upstream unmatched id=" },
             { "idrw: 上行 REWRITE ", "idrw: upstream REWRITE " },
             { "idrw: REWRITE(A->B) ", "idrw: REWRITE(A->B) " },
             { "policy: 解码失败按规则吞包 id=", "policy: swallowing decode-failed packet per rule id=" },
             { "未知包 ID=", "unknown packet ID=" },
 
-            // 断线 / 重连
+            // ===== 断线 / 重连 =====
             { "【断线定位】解码失败包 id=", "[disconnect-diag] decode-failed packet id=" },
             { "【断线定位】退出前未收到任何包", "[disconnect-diag] no packet received before exit" },
             { "【断线定位】退出前最近收到的 ", "[disconnect-diag] last received before exit: " },
@@ -151,7 +151,7 @@ public final class LogTexts {
             { "读取断线标题字段失败（MC 映射可能变化）: ", "reading disconnect title field failed (MC mappings may have changed): " },
             { "读取断线原因字段失败（MC 映射可能变化）: ", "reading disconnect reason field failed (MC mappings may have changed): " },
 
-            // 诊断 / 版本
+            // ===== 诊断 / 版本 =====
             { "【诊断】onConnected 时 Minecraft.getCurrentServer() 为 null（目标地址取自配置阶段 serverInfo）", "[diag] Minecraft.getCurrentServer() is null at onConnected (target taken from config-phase serverInfo)" },
             { "【诊断】读取 ViaFabricPlus 目标协议失败: ", "[diag] reading ViaFabricPlus target protocol failed: " },
             { "【诊断】ViaFabricPlus 目标协议(", "[diag] ViaFabricPlus target protocol(" },
@@ -167,7 +167,7 @@ public final class LogTexts {
             { "ViaErrorTolerance: 设置失败（不影响运行）: ", "ViaErrorTolerance: set failed (non-fatal): " },
             { "ViaErrorTolerance: 未找到 int 参数 setter（保持用户手动设置）", "ViaErrorTolerance: int-param setter not found (keeping manual setting)" },
 
-            // GUI / 杂项
+            // ===== GUI / 杂项 =====
             { "【GUI】控制面板打开失败: ", "[GUI] panel open failed: " },
             { "【GUI】配置已恢复默认", "[GUI] config reset to defaults" },
             { "【GUI】打开目录失败: ", "[GUI] open folder failed: " },
@@ -181,7 +181,7 @@ public final class LogTexts {
             { "[diag] dump failed: ", "[diag] dump failed: " },
             { "[diag] dump ", "[diag] dump " },
 
-            // 热重载
+            // ===== 热重载 =====
             { "hotreload: 检测到 reload.flag, 触发重载", "hotreload: reload.flag detected, reloading" },
             { "hotreload: 插件加载失败(", "hotreload: plugin load failed (" },
             { "hotreload: 重载失败(保持当前策略): ", "hotreload: reload failed (keeping current strategy): " },

@@ -1,5 +1,7 @@
-// b_server.cpp — 假服务器。v1.2.7.8 把 6 个编译单元并回这一个文件，v1.2.7.9 连 internal.h 也并进了 b_server.h。
-// 段落顺序：lifecycle, transport, login, forwarding, registry_data, bindings。都是 namespace proxy_server。
+// b_server.cpp — TwinProxy 假服务器（v1.2.7.8 由 6 个编译单元合并回单文件）
+// 顺序：lifecycle → transport → login → forwarding → registry_data → bindings
+// 合并说明：原各文件均处于 namespace proxy_server，跨文件的前置声明已随内容保留，
+// v1.2.7.9：internal.h 也已并入 b_server.h，整个 b_server 模块只剩 .cpp + .h 两个文件。
 #include "b_server.h"
 #include "../jni/jni_strings.h"
 #include "jvm/jvm_api.h"
@@ -15,6 +17,9 @@
 #include <mutex>
 #include <vector>
 
+// =========================================================================
+//  原 b_server\lifecycle.cpp
+// =========================================================================
 // lifecycle.cpp — ServerState 实例 / ControlClaim 仲裁 / A 输入锁 / pending 清理
 
 
@@ -28,7 +33,7 @@ ServerState server;
 // A input lock: after injection, A must not control the player - B does.
 static HWND g_aWindow = nullptr;
 
-// v1.0.8.6: 控制权仲裁状态机。
+// v1.0.8.6: Vape ControlClaim 借鉴,控制权仲裁状态机。
 // 谁在控制玩家：B_CONTROL=转发中且 A 输入锁生效；A_CONTROL=输入锁释放（A 自理）；
 // SUSPENDED=代理挂起（DEL/Compass 暂停，A 自理输入）。状态变化写日志，供 web 面板显示。
 static std::atomic<int> g_claim{0};  // 0=None 1=AControl 2=BControl 3=Suspended
@@ -241,7 +246,7 @@ bool InstallBServer(JNIEnv* env) {
     bool ok = server.bindingsReady && bindServer(env, mcLoader);
     LogText(logtext::LT_BSERVER_13, ok ? 1 : 0);
     // v1.1.0.1: 内嵌 Web 监控面板由 EXE 端独占（web_panel_exe.cpp，127.0.0.1:60215）；
-    //          DLL 端面板 web_panel.cpp 已移除，避免重复监听同一端口。
+    //           DLL 端面板 web_panel.cpp 已移除，避免重复监听同一端口。
     if (ok) {
         server.bound = true;
         LogText(logtext::LT_BSERVER_14);
@@ -612,6 +617,9 @@ LiveConnectionState BServer_TryCaptureLiveConnection(JNIEnv* env) {
 }
 
 
+// =========================================================================
+//  原 b_server\transport.cpp
+// =========================================================================
 // transport.cpp — B 通道初始化 / 协议切换 / 类定义 / LAN 公告 / 端口绑定
 
 
@@ -1307,6 +1315,9 @@ bool bindServer(JNIEnv* env, jobject mcLoader) {
 
 } // namespace proxy_server
 
+// =========================================================================
+//  原 b_server\login.cpp
+// =========================================================================
 // login.cpp — 快照抓取 / 登录重建 / completeLogin / finishBLogin
 
 
@@ -2085,6 +2096,9 @@ bool prepareTeamPacket(JNIEnv* env, jobject packet, jobject& output) {
 
 } // namespace proxy_server
 
+// =========================================================================
+//  原 b_server\forwarding.cpp
+// =========================================================================
 // forwarding.cpp — 双向转发 / bundle 展开 / routeToA
 
 
@@ -2792,6 +2806,9 @@ static void BServer_ForwardToBInner(JNIEnv* env, jobject packet) {
     env->DeleteLocalRef(ch);
 }
 
+// =========================================================================
+//  原 b_server\registry_data.cpp
+// =========================================================================
 // registry_data.cpp — 注册表与 tags 流式下发
 
 
@@ -2899,7 +2916,7 @@ bool EnsureCollectorClass(JNIEnv* env, jobject mcLoader) {
     u2 collect = cb.methodRef(name, JniS(kJ_0148),
                               JniS(kJ_0149));
     // public void accept(Object key, Object entries) {
-    //    collect(new ClientboundRegistryDataPacket((ResourceKey) key, (List) entries));
+    //     collect(new ClientboundRegistryDataPacket((ResourceKey) key, (List) entries));
     // }
     std::vector<u1> code = {
         0xBB, u1(rdpCls >> 8), u1(rdpCls),   // new ClientboundRegistryDataPacket
@@ -3244,6 +3261,9 @@ int StreamRegistryDataToB(JNIEnv* env, jobject ch) {
 
 } // namespace proxy_server
 
+// =========================================================================
+//  原 b_server\bindings.cpp
+// =========================================================================
 // bindings.cpp — Java 引用缓存（原 b_server.cpp 头部段）
 
 

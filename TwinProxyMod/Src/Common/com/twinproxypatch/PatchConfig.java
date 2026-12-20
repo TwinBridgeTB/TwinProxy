@@ -84,11 +84,11 @@ public class PatchConfig {
         public boolean removeMobEffect = true;
     }
 
-    /* v1.0.8.4: 包过滤规则集（借鉴 包过滤规则引擎）。 */
+    /* v1.0.8.4: 包过滤规则集（借鉴 Vape InvCleaner 规则引擎）。 */
     public static class PolicyConfig {
         public boolean enabled = true;
         public PacketFilterRuleSet rules = PacketFilterRuleSet.defaults();
-        // v1.0.8.5: 当前 MC 版本。
+        // v1.0.8.5: Vape MinecraftVersionConstraint 借鉴,当前 MC 版本。
         // 自动取 FabricLoader.getGameVersion()；Agent/非 Fabric 环境可在此手动覆盖，
         // 用于规则 minVersion/maxVersion 区间过滤。
         public String targetVersion = "";
@@ -167,6 +167,7 @@ public class PatchConfig {
         return Paths.get("TwinProxy.json");
     }
 
+    // ================= v1.4.1 热重载 =================
     private static long lastMtime = -1;
     private static long lastSize = -1;
 

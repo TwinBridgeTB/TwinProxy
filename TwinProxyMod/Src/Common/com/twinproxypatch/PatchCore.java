@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /* 补丁核心状态与逻辑（静态单例）： */
 public final class PatchCore {
 
-    // 常量
+    // ---- 常量 ----
     private static final int MAX_RENDER_TASKS = 100;  // 防止队列无限增长导致 OOM
     private static final int DEFAULT_TOAST_EVERY = 5;  // 默认每 N 次跳过失误弹一次 Toast
     private static final String TAG_DIAG = "【诊断】";
@@ -32,7 +32,7 @@ public final class PatchCore {
     private static int VIA_RETRY_LEFT = 200;   // 每 20 tick 重试一次 → 约 60 秒窗口
     private static int VIA_TICK_COUNTER = 0;
 
-    // 容错计数
+    // ---- 容错计数 ----
     private static final AtomicInteger REGISTRY_OK = new AtomicInteger();
     private static final AtomicInteger TAG_OK = new AtomicInteger();
     private static final AtomicInteger REGISTRY_SKIPS = new AtomicInteger();
@@ -42,10 +42,10 @@ public final class PatchCore {
     // L1 (v1.3.0): 记录被容错跳过的注册表名，便于确认游戏内缺失的数据域
     private static final Set<String> MISSING_REGISTRIES = ConcurrentHashMap.newKeySet();
 
-    // 渲染线程任务队列
+    // ---- 渲染线程任务队列 ----
     private static final ConcurrentLinkedQueue<Runnable> RENDER_TASKS = new ConcurrentLinkedQueue<>();
 
-    // 重连状态
+    // ---- 重连状态 ----
     private static final AtomicInteger RECONNECT_LEFT = new AtomicInteger(0);
     private static final AtomicInteger TOTAL_RECONNECTS = new AtomicInteger(0);  // v1.4.1 累计重连次数
     private static final AtomicInteger LAST_RECONNECT_DELAY = new AtomicInteger(0);
@@ -69,7 +69,7 @@ public final class PatchCore {
     private static final AtomicInteger RECONNECT_GEN = new AtomicInteger();
     private static volatile int tickCounter = 0;  // v1.4.1 渲染 tick 计数器（配置热重载节流）
 
-    // 实时连接状态（v1.0.8.4：供控制面板诊断条展示）
+    // ---- 实时连接状态（v1.0.8.4：供控制面板诊断条展示）----
     private static volatile boolean CONNECTED = false;
     private static volatile String LAST_TARGET = "";
     private static final AtomicLong CONNECT_COUNT = new AtomicLong();
@@ -79,6 +79,7 @@ public final class PatchCore {
     private PatchCore() {
     }
 
+    // ================= 配置开关 =================
 
     public static boolean skipRegistryEnabled() {
         PatchConfig c = PatchConfig.CURRENT;
@@ -95,6 +96,7 @@ public final class PatchCore {
         return c != null && c.chinese.translateKick;
     }
 
+    // ================= 渲染线程调度 =================
 
     public static void runOnRenderThread(Runnable r) {
         if (r != null) {
@@ -151,6 +153,7 @@ public final class PatchCore {
         return sb.toString();
     }
 
+    // ================= 容错事件 =================
 
     /* 单人/多人判断。 */
     public static boolean isSinglePlayer() {
@@ -250,6 +253,7 @@ public final class PatchCore {
         }
     }
 
+    // ================= 实时连接状态（供控制面板诊断条） =================
 
     public static boolean isConnected() {
         return CONNECTED;
@@ -449,6 +453,7 @@ public final class PatchCore {
         }
     }
 
+    // ================= 中文 Toast =================
 
     public static void showToast(String title, String desc) {
         // v1.2.3.3: Toast 内部要摸 TextRenderer/RenderSystem，必须在渲染线程执行。
@@ -476,6 +481,7 @@ public final class PatchCore {
         }
     }
 
+    // ================= 断线处理 =================
 
     /** 由 DisconnectedScreen 各构造器在 RETURN 处调用（WeakHashMap 防 this() 委托重复触发） */
     public static void onDisconnected(net.minecraft.class_419 screen,
@@ -554,6 +560,7 @@ public final class PatchCore {
         }
     }
 
+    // ================= 断线自动重连 =================
 
     private static void scheduleReconnect(String titleText) {
         PatchConfig c = PatchConfig.CURRENT;
@@ -662,7 +669,7 @@ public final class PatchCore {
         }
     }
 
-    // v1.2.3.4: 双副本（Fabric mod / Java agent）协调
+    // ---- v1.2.3.4: 双副本（Fabric mod / Java agent）协调 ----
 
     /** 标记这份 PatchCore 属于哪一侧：mod 入口传 "mod"，agent premain 传 "agent" */
     public static void setOwner(String owner) {
@@ -703,6 +710,7 @@ public final class PatchCore {
         return !an.isEmpty() && an.equals(bn);
     }
 
+    // ================= 协议信息 =================
 
     public static void logProtocolInfo() {
         try {

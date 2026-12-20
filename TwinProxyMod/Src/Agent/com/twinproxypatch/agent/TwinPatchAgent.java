@@ -18,6 +18,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
+// ==================== TwinPatchAgent.java ====================
 public final class TwinPatchAgent {
 
     private static final String[] TARGETS = {
@@ -178,6 +179,7 @@ public final class TwinPatchAgent {
     }
 }
 
+// ==================== [merged] AgentTransformer.java ====================
 final class AgentTransformer implements ClassFileTransformer {
 
     private static final String T = "com/twinproxypatch/agent/Transformed";
@@ -515,7 +517,7 @@ final class AgentTransformer implements ClassFileTransformer {
     private static void replaceWithCall(MethodNode mn, String target) {
         // v1.1.2.8: 抽象/native 方法（典型是接口里的方法声明）没有方法体，
         // 替换成调用会生成 Code 属性，JVM 判 ClassFormatError：
-        //  "Code attribute in native or abstract methods in class file net/minecraft/class_8705"
+        //   "Code attribute in native or abstract methods in class file net/minecraft/class_8705"
         // class_8705 是接口，method_11126 是它的抽象声明,该 hook 之前一直不生效。
         if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
             System.out.println("[TwinProxyAgent] skip abstract/native: " + mn.name + mn.desc);

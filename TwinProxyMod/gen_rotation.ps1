@@ -1,10 +1,8 @@
 ﻿$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
-# 两个输入都来自本机：A 端导出的方块表、B 端实例里的自定义方块配置
-$dump = Join-Path $projRoot 'logs\block_registry_dump_fixed.json'
-$mcInst = Resolve-McInstance -Names @('1.21.8NeoForge&1.21.11Fabric@Jar@DLL') -Pattern '1.21.8*'
-$cfg  = Join-Path $mcInst 'config\twinproxy\custom_blocks.json'
-$assets = Join-Path $mcInst 'resourcepacks\bedrock-loader-resource\assets'
+$dump = (Join-Path $projRoot 'logs\block_registry_dump_fixed.json')
+$cfg  = (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL\config\twinproxy\custom_blocks.json')
+$assets = (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL\resourcepacks\bedrock-loader-resource\assets')
 
 $j = Get-Content -LiteralPath $dump -Raw | ConvertFrom-Json
 $min = [int]$j.entries[0].id

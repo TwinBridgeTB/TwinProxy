@@ -6,13 +6,13 @@ import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.List;
 
-/* 包过滤规则（借鉴 过滤规则设计）： */
+/* 包过滤规则（借鉴 Vape InventoryFilterRule / Value 体系）： */
 public final class PacketFilterRule {
 
     private String name;
-    // v1.0.8.5: 规则可停用的语义,规则可停用但不删除（GUI 勾选联动）
+    // v1.0.8.5: Vape Value enabled 语义,规则可停用但不删除（GUI 勾选联动）
     private boolean enabled = true;
-    // v1.0.8.5: 版本区间约束语义,规则适用的 MC 版本区间，空 = 不限
+    // v1.0.8.5: Vape MinecraftVersionConstraint 语义,规则适用的 MC 版本区间，空 = 不限
     private String minVersion = "";
     private String maxVersion = "";
     private int priority;
@@ -52,7 +52,7 @@ public final class PacketFilterRule {
         this.maxVersion = maxVersion == null ? "" : maxVersion;
     }
 
-    /** 版本约束判断（版本区间约束）；cur 未知时放行 */
+    /** 版本约束判断（Vape MinecraftVersionConstraint）；cur 未知时放行 */
     public boolean versionOk(String currentVersion) {
         return VersionUtil.inRange(currentVersion, minVersion, maxVersion);
     }

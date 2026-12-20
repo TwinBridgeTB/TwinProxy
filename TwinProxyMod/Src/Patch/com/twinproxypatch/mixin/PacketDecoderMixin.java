@@ -23,7 +23,11 @@ public abstract class PacketDecoderMixin {
         "clientbound/minecraft:set_border_size",
         "clientbound/minecraft:set_border_leap_size",
         "clientbound/minecraft:set_border_lerp_size",
-        "clientbound/minecraft:remove_mob_effect"
+        "clientbound/minecraft:remove_mob_effect",
+        // v1.2.9.9: 网易地图包体是自研小地图数据。vanilla 解码器有时能"读过去"，
+        // 解出来的对象内容却是错的（图标表/色块对不上），到 handle 直接 Network
+        // Protocol Error，连异常栈都不留。所有地图包在解码前整包丢弃。
+        "clientbound/minecraft:map_item_data"
     };
 
     private static boolean isDropType(int id, Object type) {
@@ -200,7 +204,7 @@ public abstract class PacketDecoderMixin {
         if (com.twinproxypatch.handler.IdRewriteHandler.shouldRewriteNet(field_48578.size())) {
             // v1.1.6.8: B 端 139 项表（ViaFabricPlus 未接管、B 直连假服务器跳过 STATUS 的场景）。
             // 此时 D 透传的是 A 端 1.21.8 原始 ID，必须逆推成 B 端 ID，否则同号不同包：
-            //  A 的 95（1.21.8 表另一个包）被 B 当成 spawn_position(1.21.9 的 95) 解码 → 直接断线。
+            //   A 的 95（1.21.8 表另一个包）被 B 当成 spawn_position(1.21.9 的 95) 解码 → 直接断线。
             int mapped = com.twinproxypatch.handler.IdRewriteHandler.mapAtoNet(netId);
             if (mapped >= 0 && mapped != netId) {
                 id = mapped;
@@ -276,6 +280,15 @@ public abstract class PacketDecoderMixin {
                 buf.skipBytes(buf.readableBytes());
                 return makeNoopPacket(type);
             }
+            // v1.2.9.9: 网易负 id 地图包的包体是自研小地图数据，跟 vanilla 结构对不上，
+            // 解码崩的方式一次一个（NegativeArraySize / ByteArray bigger than allowed / NBT）。
+            // 按类型兜底，什么异常都吞，别再逐个异常打地鼠。地图丢了只影响手上那张图。
+            if (typeName.indexOf("map_item_data") >= 0) {
+                com.twinproxypatch.PatchLog.warn("decode failed (map), swallowing type="
+                        + typeName + " remain=" + buf.readableBytes() + ": " + e);
+                buf.skipBytes(buf.readableBytes());
+                return makeNoopPacket(type);
+            }
             // v1.0.9.5: 短包类解码失败（网易魔改短结构/Via 转换残缺：字段声明 > 实际字节）
             // → 吞包保连接。这类包为显示/同步类魔改结构，丢了不影响登录与核心状态。
             if (isShortPacketError(e)) {
@@ -296,8 +309,8 @@ public abstract class PacketDecoderMixin {
             }
             // v1.1.6.8: 字段错位型失败（跨版本包体与解码器字段表不匹配）,只吞这一个包保连接。
             // 实机两种形态：
-            //  DecoderException: Not enough bytes in buffer, expected 154, but got 2
-            //  class_151: Non [a-z0-9/._-] character in path of location: minecraft:#AAAAAA
+            //   DecoderException: Not enough bytes in buffer, expected 154, but got 2
+            //   class_151: Non [a-z0-9/._-] character in path of location: minecraft:#AAAAAA
             // 前者是长度字段读成了别的数，后者是 ResourceLocation 读进了文本/颜色串，
             // 同属"包体与声明字段不对应"，无法靠剩余字节容忍修好，只能整体丢弃。
             if (isMalformedFieldError(e)) {
@@ -370,6 +383,12 @@ public abstract class PacketDecoderMixin {
             if (cur instanceof IndexOutOfBoundsException) {
                 return true;
             }
+            // v1.2.9.8: NegativeArraySizeException 同属长度字段读成垃圾。
+            // 实机 map_item_data(id=-5) 的 NBT byte array 长度读成 -1976786293，
+            // 以前三条吞包分支都不认，直接重抛断线。
+            if (cur instanceof NegativeArraySizeException) {
+                return true;
+            }
             String m = cur.getMessage();
             if (m != null && (m.contains("exceeds writerIndex") || m.contains("fewer than readable")
                     || m.contains("Length is fewer"))) {
@@ -408,6 +427,7 @@ public abstract class PacketDecoderMixin {
             if (m == null) continue;
             if (m.contains("Not enough bytes in buffer")
                     || m.contains("character in path of location")
+                    || m.contains("is bigger than allowed")
                     || m.contains("Non [a-z0-9/._-]")
                     // v1.1.7.1: set_entity_data 的 serializer id 读成垃圾值（33554431=0x1FFFFFF）
                     // 1.21.11 在 EntityDataSerializers 抛 "Unknown serializer type"，

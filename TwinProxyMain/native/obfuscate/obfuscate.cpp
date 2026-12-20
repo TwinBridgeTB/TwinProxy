@@ -1,5 +1,5 @@
 // TwinProxy 混淆单元 - 运行时随机命名实现
-// 原位于 bootstrap/bootstrap.cpp 的 random_name.cpp 段，现独立成编译单元。
+// 原位于 bootstrap/bootstrap.cpp 的 [merged] random_name.cpp 段，现独立成编译单元。
 
 #include "obfuscate.h"
 

@@ -17,9 +17,9 @@ bool LastDetected();
 
 } // namespace anti_debug
 
-// 已移除 api_resolver.h
+// ---- [removed] api_resolver.h ----
 
-// integrity_check.h
+// ---- [merged] integrity_check.h ----
 
 namespace integrity {
 
@@ -45,10 +45,10 @@ bool EraseImageHeader();
 
 } // namespace integrity
 
-// random_name.h -> 已剥离到 obfuscate 单元
+// ---- [merged] random_name.h -> 已剥离到 obfuscate 单元 ----
 #include "../obfuscate/obfuscate.h"
 
-// runtime_gate.h
+// ---- [merged] runtime_gate.h ----
 #include <atomic>
 #include <chrono>
 #include <mutex>

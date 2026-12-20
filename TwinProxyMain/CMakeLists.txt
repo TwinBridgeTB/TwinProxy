@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 project(TwinProxy LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -12,53 +12,9 @@ if(NOT MSVC)
 endif()
 
 add_compile_options(/utf-8)
-# Windows SDK 路径：CMake 有时检测不到，自己找一遍。
-# 顺序：显式环境变量 → vcvars64 留下的 WindowsSdkDir/WindowsSDKVersion → 注册表 KitsRoot10 → Install 目录里挑最大版本号。
-if(DEFINED ENV{WINDOWS_SDK_INCLUDE} AND DEFINED ENV{WINDOWS_SDK_LIB})
-    set(WINDOWS_SDK_INCLUDE "$ENV{WINDOWS_SDK_INCLUDE}")
-    set(WINDOWS_SDK_LIB "$ENV{WINDOWS_SDK_LIB}")
-elseif(DEFINED ENV{WindowsSdkDir} AND DEFINED ENV{WindowsSDKVersion})
-    set(WINDOWS_SDK_INCLUDE "$ENV{WindowsSdkDir}Include/$ENV{WindowsSDKVersion}")
-    set(WINDOWS_SDK_LIB "$ENV{WindowsSdkDir}Lib/$ENV{WindowsSDKVersion}")
-else()
-    set(WINDOWS_SDK_INCLUDE "")
-    # SDK 不一定在系统盘，先问注册表（CMake 3.24 起才支持 WINDOWS_REGISTRY 查询）
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
-        cmake_host_system_information(RESULT _sdk_root QUERY WINDOWS_REGISTRY
-            "HKLM/SOFTWARE/Microsoft/Windows Kits/Installed Roots" VALUE KitsRoot10)
-        if(_sdk_root)
-            string(REGEX REPLACE "[/\\\\]+$" "" _sdk_root "${_sdk_root}")
-        endif()
-        if(_sdk_root AND EXISTS "${_sdk_root}/Include")
-            file(GLOB _sdk_vers RELATIVE "${_sdk_root}/Include" "${_sdk_root}/Include/10.*")
-            if(_sdk_vers)
-                list(SORT _sdk_vers COMPARE NATURAL)
-                list(GET _sdk_vers -1 _sdk_ver)
-                set(WINDOWS_SDK_INCLUDE "${_sdk_root}/Include/${_sdk_ver}")
-                set(WINDOWS_SDK_LIB "${_sdk_root}/Lib/${_sdk_ver}")
-            endif()
-        endif()
-    endif()
-    # 兜底：按默认安装位置猜一遍。注意 CMake 里带括号的环境变量名要转义
-    if(WINDOWS_SDK_INCLUDE STREQUAL "")
-        foreach(_sdk_root IN ITEMS "$ENV{ProgramFiles\(x86\)}/Windows Kits/10" "$ENV{ProgramW6432}/Windows Kits/10")
-            if(EXISTS "${_sdk_root}/Include")
-                file(GLOB _sdk_vers RELATIVE "${_sdk_root}/Include" "${_sdk_root}/Include/10.*")
-                if(_sdk_vers)
-                    list(SORT _sdk_vers COMPARE NATURAL)
-                    list(GET _sdk_vers -1 _sdk_ver)
-                    set(WINDOWS_SDK_INCLUDE "${_sdk_root}/Include/${_sdk_ver}")
-                    set(WINDOWS_SDK_LIB "${_sdk_root}/Lib/${_sdk_ver}")
-                    break()
-                endif()
-            endif()
-        endforeach()
-    endif()
-    if(WINDOWS_SDK_INCLUDE STREQUAL "")
-        message(FATAL_ERROR "找不到 Windows SDK。可设 WINDOWS_SDK_INCLUDE / WINDOWS_SDK_LIB 两个环境变量，分别指向 .../Include/<ver> 和 .../Lib/<ver>")
-    endif()
-endif()
-message(STATUS "Windows SDK: ${WINDOWS_SDK_INCLUDE}")
+# 手动添加 Windows SDK 路径（CMake 有时候检测不到）
+set(WINDOWS_SDK_INCLUDE "D:/Windows Kits/10/Include/10.0.26100.0")
+set(WINDOWS_SDK_LIB "D:/Windows Kits/10/Lib/10.0.26100.0")
 include_directories(
     "${WINDOWS_SDK_INCLUDE}/um"
     "${WINDOWS_SDK_INCLUDE}/shared"
@@ -69,7 +25,7 @@ link_directories(
     "${WINDOWS_SDK_LIB}/ucrt/x64"
 )
 
-# 产物输出目录。默认落在仓库里 TwinProxyMain 的上一级，-DPROXY_OUT_DIR=... 可覆盖。
+# 产物输出目录。CACHE 变量：命令行 -DPROXY_OUT_DIR=... 可覆盖（编译验证时导到临时目录用）
 set(PROXY_OUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../产物" CACHE PATH "TwinProxy 产物输出目录")
 
 # ---------------------------------------------------------------- DLL

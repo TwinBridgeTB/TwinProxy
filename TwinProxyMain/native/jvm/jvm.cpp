@@ -222,12 +222,9 @@ static void LogCrashLine(const char* fmt, ...) {
 
     char buf[MAX_PATH];
     char root[MAX_PATH] = {0};
-    char tmpDir[MAX_PATH] = {0};
-    if (GetTempPathA(MAX_PATH, tmpDir) == 0) lstrcpynA(tmpDir, ".\\", MAX_PATH);
-    _snprintf_s(buf, sizeof(buf), _TRUNCATE, "%sTwinProxy-crash.log", tmpDir);
-    const char* path = buf;
+    const char* path = "C:\\TwinProxy-crash.log";
     if (GetProjectRoot(root, sizeof(root))) {
-        // v1.2.8.8: root 可占满 MAX_PATH-1，拼 15 字节后缀会溢出。截断就退回临时目录。
+        // v1.2.8.8: root 可占满 MAX_PATH-1，拼 15 字节后缀会溢出。截断就退回默认路径。
         if (_snprintf_s(buf, sizeof(buf), _TRUNCATE, "%s\\logs\\crash.log", root) >= 0) path = buf;
     }
     HANDLE f = CreateFileA(path, FILE_APPEND_DATA,
@@ -280,7 +277,7 @@ void InstallCrashHandler() {
     SetUnhandledExceptionFilter(CrashHandler);
 }
 
-// classfile.cpp
+//  [merged] classfile.cpp
 #include "jvm/jvm_api.h"
 
 #include <stdexcept>
@@ -492,7 +489,7 @@ std::vector<u1> ClassBuilder::build() {
     return out;
 }
 
-// jni_lookup.cpp（原独立编译单元，已并入本文件）
+//  [merged] jni_lookup.cpp（原独立编译单元，已并入本文件）
 #include <cstdlib>
 
 namespace proxy_server {
@@ -687,7 +684,7 @@ std::string JniClassName(JNIEnv* env, jobject o) {
     return out;
 }
 
-// class_edit.cpp
+//  [merged] class_edit.cpp
 
 #include <string>
 
@@ -1288,7 +1285,7 @@ std::vector<u1> ClassFileEditor::serialize() const {
     return out;
 }
 
-// trampolines.cpp
+//  [merged] trampolines.cpp
 
 #include "bootstrap/bootstrap_api.h"
 #include "netty/netty_api.h"

@@ -16,6 +16,7 @@
 
 namespace policy_rules {
 
+// ============ minimal JSON parser (subsets only) ============
 struct JsonValue {
     enum Type { Null, Bool, Num, Str, Arr, Obj };
     Type type = Null;
@@ -163,13 +164,14 @@ private:
     }
 };
 
+// ============ rule model ============
 enum class Action { Drop, Pass, Rewrite };
 
 struct Rule {
     std::string name;
     int priority = 0;
     Action action = Action::Pass;
-    bool enabled = true;   // v1.0.8.5: 规则可停用的语义,规则可停用不删除
+    bool enabled = true;   // v1.0.8.5: Vape Value enabled 语义,规则可停用不删除
     std::vector<std::string> typeNames;
 };
 
@@ -185,6 +187,7 @@ static Action ParseAction(const std::string& a) {
     return Action::Pass;
 }
 
+// ============ built-in defaults (no config file) ============
 static std::vector<Rule> DefaultRules() {
     std::vector<Rule> r;
     {
@@ -217,6 +220,7 @@ static std::vector<Rule> DefaultRules() {
     return r;
 }
 
+// ============ config path resolution ============
 std::string ResolvePolicyPath() {
     // v1.1.0.3: 统一配置,%APPDATA%\TwinProxy\TwinProxy.json（顶层 policy 段，与 Java 端同一文件）
     const char* env = getenv("TWINPROXY_POLICY_FILE");
@@ -235,6 +239,7 @@ std::string ResolvePolicyPath() {
     return "";
 }
 
+// ============ load rules from JSON text ============
 static std::vector<Rule> ParseRulesJson(const std::string& text, int& outEnabled, bool& outOk,
                                         bool& outBlockMagic, std::vector<int>& outBlockPacketIds) {
     std::vector<Rule> rules;
@@ -300,6 +305,7 @@ static std::vector<Rule> ParseRulesJson(const std::string& text, int& outEnabled
     return rules;
 }
 
+// ============ state & hot reload ============
 struct State {
     std::mutex mtx;
     std::vector<Rule> rules;
@@ -379,6 +385,7 @@ int ReloadRules() {
     return (int)st.rules.size();
 }
 
+// ============ NetEase magic-packet blocklist (v1.1.0.3) ============
 // 网易魔改端存在、原版 B 端解码失败的包。与 Java PacketFilterRuleSet.defaults() 对齐。
 // 用精确匹配：网易魔改可能改包名前缀，但类名/包名末尾稳定。
 bool IsMagicPacket(const std::string& typeName) {
@@ -423,7 +430,7 @@ Outcome Evaluate(const std::string& typeName) {
     }
     if (!st.enabled || st.rules.empty()) return Outcome::Pass;
     // priority descending; first enabled rule whose typeName matches decides
-    // (v1.0.8.5: 规则可停用的语义,停用规则跳过)
+    // (v1.0.8.5: Vape Value enabled 语义,停用规则跳过)
     // v1.1.1.2: 动作同步,drop 规则 → Drop；rewrite 规则 → Rewrite（Java 端同款决策）
     for (const auto& r : st.rules) {
         if (!r.enabled) continue;
@@ -438,6 +445,7 @@ Outcome Evaluate(const std::string& typeName) {
     return Outcome::Pass;
 }
 
+// ---------------------------------------------------------------- v1.1.6.7
 bool ApplyToPacket(JNIEnv* env, jobject& packet, const std::string& typeName,
                    jclass noopCls, jmethodID noopMakeMid) {
     Outcome pact = Evaluate(typeName);

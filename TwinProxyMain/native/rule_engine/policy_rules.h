@@ -14,11 +14,11 @@
 // remove_mob_effect) regardless of policy rules.
 //
 // Config lookup order:
-//  1) env TWINPROXY_POLICY_FILE
-//  2) %APPDATA%\TwinProxy\TwinProxy.json
-//  3) cwd TwinProxy.json
+//   1) env TWINPROXY_POLICY_FILE
+//   2) %APPDATA%\TwinProxy\TwinProxy.json
+//   3) cwd TwinProxy.json
 // If no file exists or it fails to parse, built-in defaults are used:
-//  drop set_border_size / set_border_leap_size / remove_mob_effect (type_name).
+//   drop set_border_size / set_border_leap_size / remove_mob_effect (type_name).
 // "packet_id" conditions are NOT evaluated by the DLL (no ID at object level);
 // they are logged once so the user knows they belong to the Java side.
 
@@ -44,8 +44,8 @@ enum class Outcome { Drop, Rewrite, Pass };
 bool ShouldDrop(const std::string& typeName);
 
 // v1.1.1.2: 完整动作评估,priority 降序首中即止（与 Java 端一致）：
-//  命中 action=drop 规则 → Drop；action=rewrite 规则 → Rewrite；未命中 → Pass。
-//  netease.blockMagicPackets 内置黑名单仍强制 Drop（与 Java 端 NeteaseConfig 一致）。
+//   命中 action=drop 规则 → Drop；action=rewrite 规则 → Rewrite；未命中 → Pass。
+//   netease.blockMagicPackets 内置黑名单仍强制 Drop（与 Java 端 NeteaseConfig 一致）。
 Outcome Evaluate(const std::string& typeName);
 
 // Load (or reload) rules from the resolved config path. Returns count loaded.
@@ -55,11 +55,13 @@ int ReloadRules();
 // Path resolution (order above). Exposed for tests.
 std::string ResolvePolicyPath();
 
+// ---------------------------------------------------------------- v1.1.6.7
 bool ApplyToPacket(JNIEnv* env, jobject& packet, const std::string& typeName,
                    jclass noopCls, jmethodID noopMakeMid);
 
 } // namespace policy_rules
 
+// ---------------------------------------------------------------- v1.1.6.7
 // 包分类（原 native/packet_policy.h 并入，命名空间名不变，调用点零改动）：
 // 谁家的包、什么阶段放行。纯 inline，无实现文件。
 // The remote connection belongs to A. Keep its heartbeat and mod handshake on A,

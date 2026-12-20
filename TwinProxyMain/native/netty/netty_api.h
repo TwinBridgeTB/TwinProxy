@@ -1,11 +1,11 @@
 #pragma once
-// 本目录聚合头：由 netty/connection_hook.h、netty/relay_handler.h 合并而成。合并边界见下方 注释。
+// 本目录聚合头：由 netty/connection_hook.h、netty/relay_handler.h 合并而成。合并边界见下方 [merged] 注释。
 #include "proxy.h"
 
 bool InstallConnectionHook(JNIEnv* env);
 bool UninstallConnectionHook(JNIEnv* env);
 
-// relay_handler.h
+// ---- [merged] relay_handler.h ----
 
 #include <string>
 

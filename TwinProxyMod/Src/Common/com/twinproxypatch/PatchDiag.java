@@ -37,6 +37,7 @@ public final class PatchDiag {
         return out != null ? out.toString() : "";
     }
 
+    // ================= 报告正文 =================
 
     public static String text() {
         List<String> fails = new ArrayList<String>();
@@ -55,7 +56,7 @@ public final class PatchDiag {
                 .append("，堆上限 ").append(mb(Runtime.getRuntime().maxMemory())).append(" MB\n");
         sb.append("判定标准：类/方法缺失或 jar 混版判 FAIL，环境与连接问题只记 WARN\n\n");
 
-        // 1. 本 mod jar
+        // ---- 1. 本 mod jar ----
         Path self = selfJar();
         if (self != null && Files.exists(self)) {
             sb.append("[OK]   Mod jar  ：").append(self).append("（")
@@ -65,7 +66,7 @@ public final class PatchDiag {
             warns.add("取不到 mod jar 自身路径，无法核对版本是否一致");
         }
 
-        // 2. agent jar（-javaagent 实际指向）
+        // ---- 2. agent jar（-javaagent 实际指向） ----
         Path agent = agentArgPath();
         if (agent == null) {
             sb.append("[WARN] Agent    ：启动参数里没有 -javaagent\n");
@@ -78,7 +79,7 @@ public final class PatchDiag {
                     .append(fileSize(agent)).append("，").append(fileTime(agent)).append("）\n");
         }
 
-        // 3. 两份 jar 里的 LogTexts 是否同一实现（混版判定）
+        // ---- 3. 两份 jar 里的 LogTexts 是否同一实现（混版判定） ----
         String flavorAgent = agent != null && Files.exists(agent) ? logTextsFlavor(agent) : "MISSING";
         String flavorMod = self != null && Files.exists(self) ? logTextsFlavor(self) : "MISSING";
         sb.append("       类校验   ：mod=").append(describeFlavor(flavorMod))
@@ -90,7 +91,7 @@ public final class PatchDiag {
             warns.add("agent jar 里找不到 LogTexts.class（可能已被彻底混淆，需人工确认版本）");
         }
 
-        // 4. 运行时真调一次 LogTexts
+        // ---- 4. 运行时真调一次 LogTexts ----
         String runtimeProbe;
         try {
             String en = LogTexts.toEnglish("测试");
@@ -104,7 +105,7 @@ public final class PatchDiag {
                     + "），日志/翻译会直接抛异常导致崩溃");
         }
 
-        // 5. 连接状态
+        // ---- 5. 连接状态 ----
         boolean connected = false;
         boolean inWorld = false;
         boolean single = false;
@@ -134,7 +135,7 @@ public final class PatchDiag {
             warns.add("目标地址不是 127.0.0.1（" + target + "），可能没走 TwinProxy 端口");
         }
 
-        // 6. ViaFabricPlus 目标版本
+        // ---- 6. ViaFabricPlus 目标版本 ----
         String via = viaTarget();
         sb.append("[..]   Via 目标 ：").append(via).append("\n");
         if (via.contains("1.21.8") || via.contains("1.21.7")) {
@@ -143,7 +144,7 @@ public final class PatchDiag {
             warns.add("Via 目标版本是 " + via + "，与 A 端 1.21.8 不一致，可能被判 Incompatible");
         }
 
-        // 7. 日志与最近错误
+        // ---- 7. 日志与最近错误 ----
         sb.append("       日志     ：").append(PatchLog.logFilePath()).append("\n");
         List<String> errs = recentErrors(5);
         if (errs.isEmpty()) {
@@ -167,7 +168,7 @@ public final class PatchDiag {
             }
         }
 
-        // 8. 结论
+        // ---- 8. 结论 ----
         String verdict = fails.isEmpty() ? (warns.isEmpty() ? "PASS" : "WARN") : "FAIL";
         lastVerdict = verdict;
         sb.append('\n');
@@ -195,16 +196,12 @@ public final class PatchDiag {
         return sb.toString();
     }
 
+    // ================= 工具 =================
 
     private static Path write(String body) {
         try {
-            Path root = PatchLog.projectRoot();
-            Path dir;
-            if (root != null) {
-                dir = root.resolve("logs");
-            } else {
-                dir = net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("logs");
-            }
+            // v1.2.10.0: 诊断报告跟日志走同一个目录（DLL 的 exe 同级 Logs）
+            Path dir = java.nio.file.Paths.get(PatchLog.resolveLogDir(""));
             Files.createDirectories(dir);
             String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
             Path out = dir.resolve("Jar诊断报告_" + stamp + ".txt");
