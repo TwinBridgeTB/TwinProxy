@@ -1092,8 +1092,11 @@ static jobject NewFilledByteBuf(JNIEnv* env, jobject channel, const std::vector<
 }
 
 bool WritePositionPacketRaw(JNIEnv* env, jobject channel, jdouble x, jdouble y, jdouble z,
-                            jfloat yaw, jfloat pitch, jint teleportId) {
-    if (!channel) return false;
+                            jfloat yaw, jfloat pitch, jint teleportId, jmethodID wafMid) {
+    if (!channel || !wafMid) {
+        LogText(logtext::LT_LOGIN_18);
+        return false;
+    }
     RawByteWriter w;
     w.vint(0x41);          // 772 clientbound/minecraft:position
     w.vint(teleportId);    // handoff 里固定的 -2147483647（VarInt 5 字节）
@@ -1109,20 +1112,41 @@ bool WritePositionPacketRaw(JNIEnv* env, jobject channel, jdouble x, jdouble y, 
         return false;
     }
     jclass chCls = env->GetObjectClass(channel);
-    jmethodID wafM = chCls ? env->GetMethodID(chCls, JniS(kJ_0024), JniS(kJ_0025)) : nullptr;
-    if (wafM)
-        env->CallObjectMethod(channel, wafM, buf);
+    jobject future = env->CallObjectMethod(channel, wafMid, buf);
     bool failed = env->ExceptionCheck();
     LogAndClearException(env, JniS(kJ_0483));
+    // v1.3.1.13 诊断：写入结果必须落地，否则"日志说写了、B 端没收到"没法区分。
+    // -1=没有 future 2=排队中 1=成功 0=失败
+    int st = -1;
+    if (future) {
+        jclass fc = env->GetObjectClass(future);
+        jmethodID isDoneM = fc ? env->GetMethodID(fc, "isDone", "()Z") : nullptr;
+        jmethodID isSuccM = fc ? env->GetMethodID(fc, "isSuccess", "()Z") : nullptr;
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (!isDoneM || !isSuccM) {
+            st = -2;
+        } else if (!env->CallBooleanMethod(future, isDoneM)) {
+            st = 2;
+        } else {
+            st = env->CallBooleanMethod(future, isSuccM) ? 1 : 0;
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (fc) env->DeleteLocalRef(fc);
+        env->DeleteLocalRef(future);
+    }
     if (chCls) env->DeleteLocalRef(chCls);
     env->DeleteLocalRef(buf);
+    LogText(logtext::LT_MID_LOGIN_23, st, (int)teleportId);
     LogText(logtext::LT_LOGIN_20, (int)w.b.size(), (int)teleportId, x, y, z);
     return !failed;
 }
 
 // ---------------- v1.1.8.0: 772 game_state_change 原始写包 ----------------
-bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel) {
-    if (!channel) return false;
+bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel, jmethodID wafMid) {
+    if (!channel || !wafMid) {
+        LogText(logtext::LT_LOGIN_18);
+        return false;
+    }
     RawByteWriter w;
     w.vint(0x22);      // 772 clientbound/minecraft:game_state_change
     w.u8(13);          // level_chunks_load_start（774 经 Via 翻到 0x26，body 同构）
@@ -1133,9 +1157,7 @@ bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel) {
         return false;
     }
     jclass chCls = env->GetObjectClass(channel);
-    jmethodID wafM = chCls ? env->GetMethodID(chCls, JniS(kJ_0024), JniS(kJ_0025)) : nullptr;
-    if (wafM)
-        env->CallObjectMethod(channel, wafM, buf);
+    env->CallObjectMethod(channel, wafMid, buf);
     bool failed = env->ExceptionCheck();
     LogAndClearException(env, JniS(kJ_0484));
     if (chCls) env->DeleteLocalRef(chCls);

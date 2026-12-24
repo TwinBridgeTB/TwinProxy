@@ -19,7 +19,7 @@ public final class GeoAdjust {
 
     // v1.2.8.8: 加 -Dtwin.adjustdir 覆盖，换机器不用改源码
     public static final File DIR = new File(System.getProperty("twin.adjustdir",
-            System.getProperty("user.home") + "\\.twinproxy\\adjust"));
+            "D:\\Administrator\\mc\\1.21.8injector\\TwinProxy\\Temp\\FenXiTemp\\adjust"));
 
     public static final class Tune {
         public float dx, dy, dz, scale = 1f, rx, ry, rz;

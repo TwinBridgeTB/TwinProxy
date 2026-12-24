@@ -142,6 +142,8 @@ public class PatchConfig {
         public boolean blockMagicPackets = true;
         // v1.1.0.4: 用户自定义屏蔽包 ID（int 包 ID 列表）；blockMagicPackets=true 时内置黑名单 + 此列表一并生效
         public List<Integer> blockPacketIds = new ArrayList<>();
+        // v1.3.1.2: 解不出的包直接吸收（核心状态包除外），不再逐条报错踢人
+        public boolean absorbUnknown = true;
     }
 
     // v1.1.0.3: 统一配置文件,%APPDATA%\TwinProxy\TwinProxy.json（与 DLL 端 policy_rules

@@ -20,6 +20,35 @@ public final class RLog {
 
     private RLog() {}
 
+    /** 配置里的日志目录（TwinProxy.json 的 log.path） */
+    private static String cfgLogDir() {
+        try {
+            String appdata = System.getenv("APPDATA");
+            if (appdata == null) return null;
+            File cfg = new File(appdata + "\\TwinProxy\\TwinProxy.json");
+            if (!cfg.isFile()) return null;
+            String text = new String(java.nio.file.Files.readAllBytes(cfg.toPath()), StandardCharsets.UTF_8);
+            int lg = text.indexOf("\"log\"");
+            if (lg < 0) return null;
+            int k = text.indexOf("\"path\"", lg);
+            if (k < 0) return null;
+            int c = text.indexOf(':', k);
+            int q1 = c < 0 ? -1 : text.indexOf('"', c);
+            int q2 = q1 < 0 ? -1 : text.indexOf('"', q1 + 1);
+            if (q2 < 0) return null;
+            String v = text.substring(q1 + 1, q2);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < v.length(); i++) {
+                char ch = v.charAt(i);
+                if (ch == '\\' && i + 1 < v.length()) sb.append(v.charAt(++i));
+                else sb.append(ch);
+            }
+            return sb.length() < 3 ? null : sb.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** v1.2.10.0: DLL 写下的日志目录，一行绝对路径 */
     private static String dllLogDir() {
         try {
@@ -27,14 +56,12 @@ public final class RLog {
             if (appdata == null) return null;
             File hint = new File(appdata + "\\TwinProxy\\logs_path.txt");
             if (!hint.isFile()) return null;
-            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
-                    new java.io.FileInputStream(hint), StandardCharsets.UTF_8));
-            try {
-                String line = r.readLine();
-                return line == null || line.trim().isEmpty() ? null : line.trim();
-            } finally {
-                r.close();
-            }
+            byte[] raw = java.nio.file.Files.readAllBytes(hint.toPath());
+            String v = new String(raw, StandardCharsets.UTF_8).trim();
+            // 老版本 DLL 按 GBK 写，中文路径解出来是替换符，退回 GBK 再解一次
+            if (v.indexOf('\uFFFD') >= 0)
+                v = new String(raw, java.nio.charset.Charset.forName("GBK")).trim();
+            return v.isEmpty() ? null : v;
         } catch (Throwable t) {
             return null;
         }
@@ -44,7 +71,8 @@ public final class RLog {
         if (tried) return W;
         tried = true;
         String appdata = System.getenv("APPDATA");
-        String dllDir = dllLogDir();
+        String dllDir = cfgLogDir();
+        if (dllDir == null) dllDir = dllLogDir();
         String[] cand = {
                 dllDir == null ? null : dllDir + "\\render.log",
                 appdata == null ? null : appdata + "\\TwinProxy\\logs\\render.log"

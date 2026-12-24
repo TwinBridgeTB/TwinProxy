@@ -22,9 +22,62 @@
 // 路径解析（与 cli.cpp WritePathsIni / DLL env.cpp 同源）
 BOOL FindProjectRoot(char* out, int cap);
 
+// 配置里的日志目录（TwinProxy.json 的 log.path）。面板以前只认 project_root\logs，
+// 配置改到 产物\Logs 后就一直读着旧目录的空文件。
+static bool ReadConfiguredLogDir(std::string& out) {
+    char roaming[MAX_PATH];
+    if (!TwinProxyGetRealRoamingA(roaming, sizeof(roaming))) return false;
+    std::ifstream f(std::string(roaming) + "\\TwinProxy\\TwinProxy.json", std::ios::binary);
+    if (!f.is_open()) return false;
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    size_t logPos = text.find("\"log\"");
+    if (logPos == std::string::npos) return false;
+    size_t k = text.find("\"path\"", logPos);
+    if (k == std::string::npos) return false;
+    size_t c = text.find(':', k);
+    if (c == std::string::npos) return false;
+    size_t q1 = text.find('"', c);
+    if (q1 == std::string::npos) return false;
+    size_t q2 = text.find('"', q1 + 1);
+    if (q2 == std::string::npos) return false;
+    std::string v = text.substr(q1 + 1, q2 - q1 - 1), r;
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i] == '\\' && i + 1 < v.size()) {
+            char ch = v[++i];
+            r += (ch == 'n' ? '\n' : ch == 't' ? '\t' : ch);
+        } else {
+            r += v[i];
+        }
+    }
+    if (r.size() < 3) return false;
+    // json 是 UTF-8，ifstream/CreateFileA 走 ANSI 代码页，中文目录得先转一次
+    int wn = MultiByteToWideChar(CP_UTF8, 0, r.c_str(), -1, NULL, 0);
+    if (wn > 0) {
+        std::wstring w(wn, L'\0');
+        if (MultiByteToWideChar(CP_UTF8, 0, r.c_str(), -1, &w[0], wn) > 0) {
+            int an = WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, NULL, 0, NULL, NULL);
+            if (an > 0) {
+                std::string a(an, '\0');
+                if (WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, &a[0], an, NULL, NULL) > 0)
+                    r.assign(a.c_str());
+            }
+        }
+    }
+    out = r;
+    return true;
+}
+
 static std::string ResolveLogPathExe(const char* sub) {
     const char* envDir = getenv("TWINPROXY_LOG_DIR");
     if (envDir && *envDir) return std::string(envDir) + sub;
+    // 配置 log.path 优先，实际日志就写在那儿；sub 形如 "\logs\xxx.log"，命中时去掉 "\logs"
+    std::string cfgDir;
+    if (ReadConfiguredLogDir(cfgDir)) {
+        std::string s(sub);
+        size_t p = s.find("\\logs\\");
+        if (p != std::string::npos) s = s.substr(p + 5);
+        return cfgDir + s;
+    }
     char root[MAX_PATH];
     if (FindProjectRoot(root, sizeof(root))) return std::string(root) + sub;
     char roaming[MAX_PATH];

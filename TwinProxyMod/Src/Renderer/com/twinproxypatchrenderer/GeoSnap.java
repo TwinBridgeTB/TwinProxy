@@ -15,7 +15,7 @@ public final class GeoSnap {
 
     // v1.2.8.8: 加 -Dtwin.snapdir 覆盖，换机器不用改源码
     public static final File DIR = new File(System.getProperty("twin.snapdir",
-            System.getProperty("user.home") + "\\.twinproxy\\snap"));
+            "D:\\Administrator\\mc\\1.21.8injector\\TwinProxy\\Temp\\FenXiTemp\\snap"));
 
     private static final Object LOCK = new Object();
     private static final boolean[] DOWN = new boolean[512];

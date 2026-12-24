@@ -2,15 +2,12 @@
 # 产物: TwinProxyAgent-<Version>.jar（-javaagent 加载，进 twinproxy，不进 mods）
 # 依赖: client-intermediary.jar / netty / gson / fabric-loader / asm-9.7.jar
 param(
-    [string]$Javac = "",
-    [string]$Jar = "",
+    [string]$Javac = "D:\Java文件\Java25\bin\javac.exe",
+    [string]$Jar = "D:\Java文件\Java25\bin\jar.exe",
     [string]$Version = ""
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
 $root = $PSScriptRoot
-$Javac = Get-JavacPath $Javac
-$Jar = Get-JarPath $Jar
 
 # 版本号只有一处：TwinProxyMod\version.txt。命令行传了则以命令行为准
 if (-not $Version) {
@@ -20,7 +17,7 @@ if (-not $Version) {
 }
 
 # 编译日志统一落盘到 TwinProxy\Bulidlogs
-$__logDir = (Join-Path $projRoot 'Bulidlogs')
+$__logDir = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Bulidlogs'
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -32,10 +29,10 @@ try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write
 # 写死 versions\DLL 时 Test-Path 会 throw "缺少构建依赖: ...client-intermediary.jar"，
 # 表面像依赖缺失，实际是目录改名。改为候选自动发现。
 $mcInst = ''
-foreach ($c in @((Join-Path $verDir '1.21.11Fabric&DLL@Jar'),
-                 (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
-                 (Join-Path $verDir 'DLL&JAR大项目测试'),
-                 (Join-Path $verDir 'DLL'))) {
+foreach ($c in @('D:\BHL\.minecraft\versions\1.21.11Fabric&DLL@Jar',
+                 'D:\BHL\.minecraft\versions\1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
+                 'D:\BHL\.minecraft\versions\DLL&JAR大项目测试',
+                 'D:\BHL\.minecraft\versions\DLL')) {
     if (Test-Path -LiteralPath $c) { $mcInst = $c; break }
 }
 if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例（候选目录均不存在）' }
@@ -44,13 +41,13 @@ $ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -F
          Sort-Object Name -Descending | Select-Object -First 1
 if (-not $ciDir) { throw "缺少 client-intermediary.jar: $mcInst\.fabric\remappedJars\minecraft-1.21.11-*" }
 $clientJar = Join-Path $ciDir.FullName 'client-intermediary.jar'
-$loaderJar = "$libDir\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar"
-$gsonJar   = "$libDir\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar"
-$brigadierJar = "$libDir\com\mojang\brigadier\1.3.10\brigadier-1.3.10.jar"
-$nettyBufferJar = "$libDir\io\netty\netty-buffer\4.2.7.Final\netty-buffer-4.2.7.Final.jar"
-$nettyCommonJar = "$libDir\io\netty\netty-common\4.2.7.Final\netty-common-4.2.7.Final.jar"
-$nettyCodecJar  = "$libDir\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar"
-$nettyTransportJar = "$libDir\io\netty\netty-transport\4.2.7.Final\netty-transport-4.2.7.Final.jar"
+$loaderJar = "D:\BHL\.minecraft\libraries\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar"
+$gsonJar   = "D:\BHL\.minecraft\libraries\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar"
+$brigadierJar = "D:\BHL\.minecraft\libraries\com\mojang\brigadier\1.3.10\brigadier-1.3.10.jar"
+$nettyBufferJar = "D:\BHL\.minecraft\libraries\io\netty\netty-buffer\4.2.7.Final\netty-buffer-4.2.7.Final.jar"
+$nettyCommonJar = "D:\BHL\.minecraft\libraries\io\netty\netty-common\4.2.7.Final\netty-common-4.2.7.Final.jar"
+$nettyCodecJar  = "D:\BHL\.minecraft\libraries\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar"
+$nettyTransportJar = "D:\BHL\.minecraft\libraries\io\netty\netty-transport\4.2.7.Final\netty-transport-4.2.7.Final.jar"
 $asmJar  = Join-Path $root "tools\asm-9.10.1.jar"
 $asmTreeJar = Join-Path $root "tools\asm-tree-9.10.1.jar"
 $encSrc  = Join-Path $root "tools\StringEncryptor.java"
@@ -78,7 +75,7 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
 [System.IO.File]::WriteAllText($javaSrc, $javaText, (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host "==> javac 编译 (--release 21)"
-$dfuJar = "$libDir\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
+$dfuJar = "D:\BHL\.minecraft\libraries\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
 $cp = "$clientJar;$loaderJar;$gsonJar;$brigadierJar;$nettyBufferJar;$nettyCommonJar;$nettyCodecJar;$nettyTransportJar;$asmJar;$asmTreeJar;$dfuJar"
 & $Javac '-J-Dstdout.encoding=UTF-8' '-J-Dstderr.encoding=UTF-8' --release 21 -encoding UTF-8 -XDstringConcat=inline -cp $cp -d $out `
     "$root\Src\Common\com\twinproxypatch\PatchLog.java" `
@@ -108,7 +105,8 @@ $cp = "$clientJar;$loaderJar;$gsonJar;$brigadierJar;$nettyBufferJar;$nettyCommon
     "$root\Src\Common\com\twinproxypatch\hotreload\PatchStrategy.java" `
     "$root\Src\Common\com\twinproxypatch\hotreload\StrategyGateway.java" `
     "$root\Src\Common\com\twinproxypatch\patch\BlockRegistrar.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java"
+    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java"
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 # ── 字符串加密（全部 class：patch + agent + handler） ──
@@ -262,7 +260,7 @@ if ($LASTEXITCODE -ne 0) { throw "核心类加密失败" }
 if (Test-Path (Join-Path $root "org")) { Remove-Item (Join-Path $root "org") -Recurse -Force }
 
 # ── 旧产物归档到 Bak\Mod\Agent ──
-$bakDir = (Join-Path $projRoot 'Bak\Mod\Agent')
+$bakDir = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Bak\Mod\Agent'
 if (-not (Test-Path -LiteralPath $bakDir)) { New-Item -ItemType Directory -Force -Path $bakDir | Out-Null }
 $staleJars = @(Get-ChildItem -LiteralPath $root -Filter 'TwinProxy*agent-*.jar' -File -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -ne $outJar })

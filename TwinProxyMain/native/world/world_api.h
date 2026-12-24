@@ -11,10 +11,13 @@ bool CaptureWorldSnapshot(JNIEnv* env, jobject minecraft, jobject connection,
                           SnapshotBoundary boundary, std::vector<jobject>& packets);
 bool WriteSnapshotPacket(JNIEnv* env, jobject channel, jobject packet);
 // v1.1.7.6: 772 clientbound position 原始写包（B 收到后才回 AcceptTeleportation）
+// v1.3.1.13: wafMid 由调用方传入（refs 里从 io.netty.channel.Channel 接口解析的
+// writeAndFlush(Object)ChannelFuture），不再每次 GetObjectClass 现场查——现场查在
+// NioSocketChannel 上拿到 null 时会静默跳过，日志却照打"已写入"。
 bool WritePositionPacketRaw(JNIEnv* env, jobject channel, jdouble x, jdouble y, jdouble z,
-                            jfloat yaw, jfloat pitch, jint teleportId);
+                            jfloat yaw, jfloat pitch, jint teleportId, jmethodID wafMid);
 // v1.1.8.0: 772 game_state_change(reason=13 level_chunks_load_start) 原始写包（关闭 B 的"加载地形中"）
-bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel);
+bool WriteLevelChunksLoadStartRaw(JNIEnv* env, jobject channel, jmethodID wafMid);
 void WorldStoreLastPlayerPos(jdouble x, jdouble y, jdouble z, jfloat yaw, jfloat pitch);
 void WorldGetLastPlayerPos(jdouble* x, jdouble* y, jdouble* z, jfloat* yaw, jfloat* pitch);
 

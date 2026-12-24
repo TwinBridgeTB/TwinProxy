@@ -111,6 +111,52 @@ public final class Hook {
         }
     }
 
+    /* v1.3.1.6: EC 地图包整包丢弃。MapId 定长 int32、尾部数万字节无消费方，
+       严格解码必错位，进 1.21.11 解码器就断线。丢之前存一份样本。 */
+    private static final int MAP_DUMP_MAX = Integer.getInteger("twinproxy.ecmap.max", 32);
+    private static final java.util.concurrent.atomic.AtomicInteger MAP_DUMPED =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+
+    private static void dumpEcMap(ByteBuf buf, int id) {
+        try {
+            int len = buf.readableBytes();
+            if (len <= 0 || MAP_DUMPED.incrementAndGet() > MAP_DUMP_MAX) {
+                return;
+            }
+            byte[] raw = new byte[len];
+            buf.getBytes(buf.readerIndex(), raw);
+            String base = PatchLog.logDir();
+            if (base == null || base.isEmpty()) {
+                base = "logs";
+            }
+            java.io.File d = new java.io.File(base + "\\twinproxy_diag\\ecmap");
+            if (!d.isDirectory() && !d.mkdirs()) {
+                return;
+            }
+            java.io.File f = new java.io.File(d,
+                    "map_" + id + "_" + len + "_" + System.currentTimeMillis() + ".bin");
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) {
+                os.write(raw);
+            }
+            PatchLog.info("ecmap: dump " + f.getName());
+        } catch (Throwable t) {
+            PatchLog.warn("ecmap: dump 失败 " + t);
+        }
+    }
+
+    /* v1.3.1.8: 所有被吞的包统一留样，reason 标明拦截点，读指针不动 */
+    static void dumpDrop(String reason, int id, String type, ByteBuf buf) {
+        try {
+            int n = buf.readableBytes();
+            if (n <= 0)
+                return;
+            byte[] b = new byte[n];
+            buf.getBytes(buf.readerIndex(), b);
+            com.twinproxypatch.patch.PacketSink.dump(reason, id, type == null ? "unknown" : type, b);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static Object decode(Object self, Object bufObj) throws Exception {
         initOnce();
         ByteBuf buf = (ByteBuf) bufObj;
@@ -158,6 +204,7 @@ public final class Hook {
             // v1.2.9.9: 网易地图包整包丢弃。vanilla 解码器有时能解过去但对象是错的，
             // 到 handle 就 Network Protocol Error，连栈都不留。
             if (typeName.indexOf("map_item_data") >= 0) {
+                dumpEcMap(buf, id);
                 PatchCore.onPacketDropped();
                 buf.skipBytes(buf.readableBytes());
                 return makeNoopPacket(type);
@@ -169,6 +216,7 @@ public final class Hook {
             if (act == PatchStrategy.DROP) {
                 PatchCore.onPacketDropped();
                 rules.logMatch(id, typeName, PacketFilterAction.DROP);
+                dumpDrop("rule", id, typeName, buf);
                 buf.skipBytes(buf.readableBytes());
                 return makeNoopPacket(type);
             }
@@ -186,6 +234,7 @@ public final class Hook {
             // v1.0.8.4: 解码失败兜底,包ID条件规则命中（如 remove_mob_effect 网易 ID=71）则吞包
             if (id >= 0 && StrategyGateway.active().filterPacket(id, null, currentVersion()) == PatchStrategy.DROP) {
                 PatchLog.warn("policy: 解码失败按规则吞包 id=" + id + ": " + e);
+                dumpDrop("policy", id, typeName, buf);
                 buf.skipBytes(buf.readableBytes());
                 PatchCore.onPacketDropped();
                 if (entry != null) {
@@ -195,6 +244,7 @@ public final class Hook {
             }
             // v1.2.9.9: 网易负 id 地图包按类型兜底，任何异常都吞
             if (typeName != null && typeName.indexOf("map_item_data") >= 0) {
+                dumpEcMap(buf, id);
                 PatchLog.warn("decode failed (map), swallowing: " + e);
                 buf.skipBytes(buf.readableBytes());
                 PatchCore.onPacketDropped();
@@ -206,6 +256,7 @@ public final class Hook {
             // v1.0.9.5: 短包类解码失败（网易魔改短结构/Via 转换残缺）→ 吞包保连接
             if (isShortPacketError(e)) {
                 PatchLog.warn("decode failed (short packet), swallowing: " + e);
+                dumpDrop("short", id, typeName, buf);
                 buf.skipBytes(buf.readableBytes());
                 PatchCore.onPacketDropped();
                 if (entry != null) {
@@ -218,6 +269,7 @@ public final class Hook {
             //        Non [a-z0-9/._-] character in path of location: minecraft:#AAAAAA
             if (isMalformedFieldError(e)) {
                 PatchLog.warn("decode failed (malformed field), swallowing: " + e);
+                dumpDrop("malformed", id, typeName, buf);
                 buf.skipBytes(buf.readableBytes());
                 PatchCore.onPacketDropped();
                 if (entry != null) {
@@ -258,6 +310,7 @@ public final class Hook {
                 // v1.0.8.4: 解码失败兜底,包ID条件规则命中（如 remove_mob_effect 网易 ID=71）则吞包
                 if (id >= 0 && StrategyGateway.active().filterPacket(id, null, currentVersion()) == PatchStrategy.DROP) {
                     PatchLog.warn("policy: 解码失败按规则吞包 id=" + id + " (outer): " + e);
+                    dumpDrop("policy-outer", id, null, buf);
                     buf.skipBytes(buf.readableBytes());
                     PatchCore.onPacketDropped();
                     return;
@@ -265,6 +318,7 @@ public final class Hook {
                 // v1.0.9.5: 短包类解码失败 → 吞包保连接（outer 层）
                 if (isShortPacketError(e)) {
                     PatchLog.warn("decode failed (short packet), swallowing (outer): " + e);
+                    dumpDrop("short-outer", id, null, buf);
                     buf.skipBytes(buf.readableBytes());
                     PatchCore.onPacketDropped();
                     return;
@@ -272,11 +326,13 @@ public final class Hook {
                 // v1.1.6.8: 字段错位型失败 → 吞包保连接（outer 层）
                 if (isMalformedFieldError(e)) {
                     PatchLog.warn("decode failed (malformed field), swallowing (outer): " + e);
+                    dumpDrop("malformed-outer", id, null, buf);
                     buf.skipBytes(buf.readableBytes());
                     PatchCore.onPacketDropped();
                     return;
                 }
                 if (e instanceof net.minecraft.class_10942) {
+                    dumpDrop("incomplete", id, null, buf);
                     buf.skipBytes(buf.readableBytes());
                 }
                 // v1.1.1.0: 断线定位,外层 decode 失败重抛前记录（type 未知仅 ID，内层会补 type）
@@ -675,6 +731,7 @@ final class TwinProxyViaGuard extends ChannelInboundHandlerAdapter {
             }
             if (id == ID_SET_BORDER_LERP_SIZE) {
                 com.twinproxypatch.PatchLog.info("via-guard: drop SET_BORDER_LERP_SIZE(0x57)");
+                Hook.dumpDrop("via-guard", id, "set_border_lerp_size", buf);
                 buf.skipBytes(buf.readableBytes());
                 ReferenceCountUtil.release(msg);
                 return;

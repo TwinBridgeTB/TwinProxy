@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(TwinProxy LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -26,7 +26,7 @@ link_directories(
 )
 
 # 产物输出目录。CACHE 变量：命令行 -DPROXY_OUT_DIR=... 可覆盖（编译验证时导到临时目录用）
-set(PROXY_OUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../产物" CACHE PATH "TwinProxy 产物输出目录")
+set(PROXY_OUT_DIR "D:/Administrator/mc/1.21.8injector/TwinProxy/产物" CACHE PATH "TwinProxy 产物输出目录")
 
 # ---------------------------------------------------------------- DLL
 # 源文件清单由 native/sources.txt 驱动，按职责分 bootstrap/logging/netty/rule_engine/jvm/world/b_server

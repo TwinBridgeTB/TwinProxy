@@ -520,7 +520,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         HWND status = CreateWindowW(L"STATIC", L"准备就绪。",
                                     WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 16, MIN_H - 156, MIN_W - 32 - 220 - 16, 18,
                                     hwnd, (HMENU)IDC_STATUS, NULL, NULL);
-        HWND ver = CreateWindowW(L"STATIC", L"v1.3.0.3 · TwinBridgeTB",
+        HWND ver = CreateWindowW(L"STATIC", L"v1.3.1.18 · FramePerfect",
                                  WS_CHILD | WS_VISIBLE | SS_RIGHT, MIN_W - 220, MIN_H - 156, 204, 18,
                                  hwnd, (HMENU)IDC_VER, NULL, NULL);
         {   // 按钮初始坐标与 WM_SIZE 完全一致

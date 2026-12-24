@@ -154,7 +154,7 @@ static const char* const kTexts[LT_COUNT] = {
     /* LT_DUMP_13       */ "[A-CLOSE] no target A connection cached; nothing to close",
     /* LT_DUMP_14       */ "[A-CLOSE] Connection.channel is null (not yet channelActive?)",
     /* LT_DUMP_15       */ "[A-CLOSE] A's netty channel to remote server closed directly",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.3.0.3 loaded (build %s %s)",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.18 loaded (build %s %s)",
     /* LT_BSERVER_10    */ "BServer: defining Java bindings (init/handler/refs)",
     /* LT_BSERVER_11    */ "BServer: bindings ready=%d",
     /* LT_BSERVER_12    */ "BServer: calling bindServer",
@@ -317,6 +317,12 @@ static const char* const kTexts[LT_COUNT] = {
     /* LT_INTEGRITY_03  */ "INTEGRITY: embedded baseline check %s (mem=0x%08lX expect=0x%08lX)",
     /* LT_INTEGRITY_04  */ "INTEGRITY: no embedded baseline in image - dev build, startup check skipped",
     /* LT_INTEGRITY_05  */ "INTEGRITY: PE header erase %s (base=%p size=%lu)",
+/* LT_MID_LOGIN_20  */ "mid-login: live packet dropped (%s) n=%u",
+/* LT_MID_LOGIN_21  */ "mid-login: flush truncated after 3000ms, flushed=%d/%d",
+/* LT_MID_LOGIN_22  */ "mid-login: raw resend round %d (handoff=%d)",
+/* LT_MID_LOGIN_23  */ "position/raw future state=%d (-2=no mid -1=null 0=fail 1=ok 2=pending) tid=%d",
+/* LT_MID_LOGIN_24  */ "mid-login: handoff channel ch=%p global=%p",
+/* LT_MID_LOGIN_25  */ "b-server: stale clientChannel %p replaced by %p",
 };
 
 // 中文文案表（v1.1.6.9）：与 kTexts 一一对应,索引相同、格式说明符顺序一致。
@@ -436,7 +442,7 @@ static const char* const kTextsZh[LT_COUNT] = {
     /* LT_DUMP_13       */ "[关闭A] 未缓存目标 A 连接，无需关闭",
     /* LT_DUMP_14       */ "[关闭A] Connection.channel 为空（尚未 channelActive？）",
     /* LT_DUMP_15       */ "[关闭A] 已直接关闭 A 通往远端服务器的 netty 通道",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.3.0.3 已加载（构建 %s %s）",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.18 已加载（构建 %s %s）",
     /* LT_BSERVER_10    */ "假服务器：正在定义 Java 绑定（init/handler/refs）",
     /* LT_BSERVER_11    */ "假服务器：绑定就绪=%d",
     /* LT_BSERVER_12    */ "假服务器：正在调用 bindServer",
@@ -599,6 +605,12 @@ static const char* const kTextsZh[LT_COUNT] = {
     /* LT_INTEGRITY_03  */ "完整性：编译期基线校验结果=%s（内存=0x%08lX 期望=0x%08lX）",
     /* LT_INTEGRITY_04  */ "完整性：映像内无编译期基线,开发构建，启动校验已跳过",
     /* LT_INTEGRITY_05  */ "完整性：PE 头抹除结果=%s（基址=%p 长度=%lu）",
+/* LT_MID_LOGIN_20  */ "登录中段：实流包已丢弃（%s）累计=%u",
+/* LT_MID_LOGIN_21  */ "登录中段：快照 flush 超 3000ms 截断，已 flush=%d/%d",
+/* LT_MID_LOGIN_22  */ "登录中段：原始包重发第 %d 轮（握手状态=%d）",
+/* LT_MID_LOGIN_23  */ "传送/原始：写包 future 状态=%d（-2=无方法 -1=无 future 0=失败 1=成功 2=排队）tid=%d",
+/* LT_MID_LOGIN_24  */ "登录中段：交接通道 ch=%p 全局=%p",
+/* LT_MID_LOGIN_25  */ "假服务器：旧占位通道 %p 已被新连接 %p 顶替",
 };
 
 #endif // TP_USE_ENCRYPTED_TEXTS
@@ -681,8 +693,16 @@ static void LogWriteDirHint(const char* dir) {
     HANDLE fh = CreateFileA(file, GENERIC_WRITE, FILE_SHARE_READ, NULL,
                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (fh == INVALID_HANDLE_VALUE) return;
+    // Java 端按 UTF-8 读这行，路径里有中文必须先转码，
+    // 否则 Mod/渲染器照着 GBK 乱码去拼目录，日志会写到另一个"产物"乱码文件夹
+    wchar_t wdir[MAX_PATH];
+    char u8[MAX_PATH * 3];
+    int wn = MultiByteToWideChar(CP_ACP, 0, dir, -1, wdir, MAX_PATH);
+    int un = wn > 0 ? WideCharToMultiByte(CP_UTF8, 0, wdir, -1, u8, sizeof(u8), NULL, NULL) : 0;
+    const char* data = un > 0 ? u8 : dir;
+    DWORD len = (DWORD)(un > 0 ? un - 1 : (int)strlen(dir));
     DWORD wrote = 0;
-    WriteFile(fh, dir, (DWORD)strlen(dir), &wrote, NULL);
+    WriteFile(fh, data, len, &wrote, NULL);
     CloseHandle(fh);
 }
 

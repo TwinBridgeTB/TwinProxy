@@ -103,6 +103,13 @@ public final class PatchLog {
         }
     }
 
+    /** 当前日志目录，诊断文件跟日志放一起 */
+    public static String logDir() {
+        Path p = logPath;
+        if (p != null && p.getParent() != null) return p.getParent().toString();
+        return resolveLogDir("");
+    }
+
     // v1.0.8.1: ensure 加同步,原来非同步的 ensure 在并发写日志时可能重复触发 init（重复轮转日志）
     private static synchronized void ensure() {
         if (writer == null && !enabled && System.currentTimeMillis() - lastInitAttempt >= INIT_RETRY_MS) {

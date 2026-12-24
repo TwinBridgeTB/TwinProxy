@@ -61,6 +61,7 @@ public final class BlockStateFallback {
                 }
                 PatchLog.info("blockstate: 方块状态表 size=" + n + " 泥土占位="
                         + (dirt == null ? "未找到(回退原逻辑)" : ("id=" + dirtId)));
+                dumpOnce();
             } catch (Throwable t) {
                 initFailed = true;
                 PatchLog.warn("blockstate: 反射初始化失败，占位不生效: " + t);
@@ -78,6 +79,29 @@ public final class BlockStateFallback {
     public static Object dirtState() {
         init();
         return dirtState;
+    }
+
+    /** v1.3.1.18: 导出 B 端方块状态表，供 A→B 名字级重映射生成。首次启动写一次，已存在则跳过。 */
+    private static void dumpOnce() {
+        try {
+            java.nio.file.Path out = com.twinproxypatch.PatchConfig.configFile()
+                    .resolveSibling("b_block_states.txt");
+            if (java.nio.file.Files.exists(out))
+                return;
+            java.lang.reflect.Method sizeM = blockStateIds.getClass().getMethod("method_10204");
+            java.lang.reflect.Method getM = blockStateIds.getClass().getMethod("method_10200", int.class);
+            int n = (Integer) sizeM.invoke(blockStateIds);
+            StringBuilder sb = new StringBuilder(n * 56);
+            sb.append("# B block state table size=").append(n).append('\n');
+            for (int i = 0; i < n; i++) {
+                Object st = getM.invoke(blockStateIds, i);
+                sb.append(i).append('\t').append(String.valueOf(st)).append('\n');
+            }
+            java.nio.file.Files.write(out, sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            PatchLog.info("blockdump: 已导出 " + n + " 条 → " + out);
+        } catch (Throwable t) {
+            PatchLog.warn("blockdump: 失败 " + t);
+        }
     }
 
     public static boolean inRange(int id) {

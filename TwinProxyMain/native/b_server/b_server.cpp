@@ -1944,11 +1944,22 @@ void finishBLogin(JNIEnv* env, jobject ch) {
         // v1.0.7.5: 快照 flush 日志聚合统计,原 per-packet 类名日志在
         std::unordered_map<std::string, int> flushCount;
         const size_t flushTotal = pending.size();
+        auto flushStart = std::chrono::steady_clock::now();
+        int flushedN = 0;
         for (jobject packet : pending) {
+            // 兜底：flush 阶段同样不能被 A 的高频包拖死，超 3s 直接截断，
+            // 保证后面的 position 包一定发得出去。
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - flushStart).count() > 3000) {
+                LogText(logtext::LT_MID_LOGIN_21, flushedN, (int)flushTotal);
+                env->DeleteGlobalRef(packet);
+                continue;
+            }
             std::string pcls = JniClassName(env, packet);
             flushCount[pcls.substr(0, 80)]++;
             BServer_ForwardToB(env, packet);
             env->DeleteGlobalRef(packet);
+            ++flushedN;
         }
         if (flushTotal > 0) {
             std::string summary;
@@ -1964,11 +1975,11 @@ void finishBLogin(JNIEnv* env, jobject ch) {
             }
             LogText(logtext::LT_MID_LOGIN_15, flushTotal, summary.c_str());
         }
-        jobject channel;
-        {
-            std::lock_guard<std::mutex> lock(server.clientMutex);
-            channel = server.clientChannel ? env->NewLocalRef(server.clientChannel) : nullptr;
-        }
+        // v1.3.1.15: raw position/gameevent 必须写在"本次 finishBLogin 的 ch"上。
+        // 原来从 server.clientChannel 全局取，重连一轮后它可能还指着上一轮的死连接：
+        // writeAndFlush future 照样成功，字节进黑洞，B 端永远回不了 accept。
+        jobject channel = ch ? env->NewLocalRef(ch) : nullptr;
+        LogText(logtext::LT_MID_LOGIN_24, (void*)ch, (void*)server.clientChannel);
         if (channel) {
             // v1.1.7.6: 快照最后补一条原版 position（0x41）。B 收到后才会回
             // ServerboundAcceptTeleportation(-2147483647)，handoff 才能从
@@ -1979,8 +1990,19 @@ void finishBLogin(JNIEnv* env, jobject ch) {
                 WorldGetLastPlayerPos(&px, &py, &pz, &pyaw, &ppitch);
                 // v1.1.8.0: 先补 game_state_change(level_chunks_load_start)，再补 position。
                 // 前者是 1.21.11 关掉"加载地形中"的必要条件（LevelLoadStatusManager→完成态）。
-                WriteLevelChunksLoadStartRaw(env, channel);
-                WritePositionPacketRaw(env, channel, px, py, pz, pyaw, ppitch, -2147483647);
+                // 连发多轮 + 分轮延时：login 刚切到 play 表那一瞬 B 的 decoder 可能还
+                // 在旧表上，会把 position 当越界吞掉。v1.3.1.13 同时把 raw 写包改成
+                // refs 里那颗已验证可用的 writeAndFlush 方法ID（原来现场 GetObjectClass
+                // 在 NioSocketChannel 上查不到就静默跳过，日志却照打"已写入"）。
+                std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                for (int rep = 0; rep < 4 && server.handoff.state() != LoginHandoff::State::Active; ++rep) {
+                    WriteLevelChunksLoadStartRaw(env, channel, server.refs.channel.writeAndFlushMid);
+                    WritePositionPacketRaw(env, channel, px, py, pz, pyaw, ppitch, -2147483647,
+                                           server.refs.channel.writeAndFlushMid);
+                    LogText(logtext::LT_MID_LOGIN_22, rep + 1, (int)server.handoff.state());
+                    if (rep < 3)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                }
             }
             jclass type = env->GetObjectClass(channel);
             jmethodID flush = env->GetMethodID(type, JniS(kJ_0121), JniS(kJ_0033));
@@ -2431,16 +2453,39 @@ void handleClientPacket(JNIEnv* env, jobject ctx, jobject msg) {
                     env->DeleteLocalRef(cb);
             }
             bool occupied = false;
+            jobject stale = nullptr;
             {
                 std::lock_guard<std::mutex> l(server.clientMutex);
-                occupied = server.clientChannel && !env->IsSameObject(ch, server.clientChannel);
-                if (!occupied) {
-                    if (!server.clientChannel)
-                        server.clientChannel = env->NewGlobalRef(ch);
-                    if (!server.clientChannel)
-                        return;
-                    server.clientState.store(ClientState::AwaitLogin, std::memory_order_release);
+                // v1.3.1.17: 旧连接不立刻关就会一直占着 clientChannel，继续吃 A 的
+                // 数据，后面 raw 写包全打进死通道（future 挂起，B 一个字节收不到）。
+                // 这里把旧对象摘下来接管，锁外立刻 close 再释放引用。
+                if (server.clientChannel && !env->IsSameObject(ch, server.clientChannel)) {
+                    stale = server.clientChannel;
+                    server.clientChannel = nullptr;
                 }
+                if (!server.clientChannel) {
+                    server.clientChannel = env->NewGlobalRef(ch);
+                    if (!server.clientChannel) {
+                        if (stale)
+                            env->DeleteGlobalRef(stale);
+                        return;
+                    }
+                    server.clientState.store(ClientState::AwaitLogin, std::memory_order_release);
+                } else {
+                    occupied = true;
+                }
+            }
+            if (stale) {
+                LogText(logtext::LT_MID_LOGIN_25, (void*)stale, (void*)ch);
+                if (server.refs.channel.closeMid) {
+                    jobject fut = env->CallObjectMethod(stale, server.refs.channel.closeMid);
+                    if (env->ExceptionCheck())
+                        env->ExceptionClear();
+                    if (fut)
+                        env->DeleteLocalRef(fut);
+                }
+                env->DeleteGlobalRef(stale);
+                stale = nullptr;
             }
             if (occupied) {
                 env->CallObjectMethod(ch, server.refs.channel.closeMid);
@@ -2752,16 +2797,13 @@ static void BServer_ForwardToBInner(JNIEnv* env, jobject packet) {
     if (!packet_policy::isSessionPacket(cls, server.bPlayReady))
         return;
     if (state == ClientState::Syncing) {
-        if (server.handoff.state() != LoginHandoff::State::Capturing)
-            return;
-        jobject ref = server.pendingPackets.size() < kMaxPendingPackets ? env->NewGlobalRef(packet) : nullptr;
-        if (ref)
-            server.pendingPackets.push_back(ref);
-        else {
-            server.handoff.fail();
-            clearPendingPackets(env);
-            LogText(logtext::LT_MID_LOGIN_02);
-        }
+        // 登录中段不再囤 A 的实流包：A 进游戏后每秒上千个高频包，全塞
+        // pendingPackets 会让 finishBLogin 的 flush 跑过 20s 看门狗，
+        // 末尾 position 永远发不出去，B 也就不回 accept，30s 踢一轮。
+        static unsigned s_syncDrop = 0;
+        unsigned n = ++s_syncDrop;
+        if (n <= 5 || (n % 5000) == 0)
+            LogText(logtext::LT_MID_LOGIN_20, cls.c_str(), n);
         return;
     }
 

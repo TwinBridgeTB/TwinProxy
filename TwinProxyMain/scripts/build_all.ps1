@@ -13,11 +13,10 @@ param(
     [string]$VersionJson = ""   # v1.0.8.2: B 端实例 version json（缺省自动发现）
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '_env.ps1')
 $root = Split-Path $PSScriptRoot -Parent        # TwinProxyMain
 
 # 编译日志统一落盘到 TwinProxy\Bulidlogs
-$__logDir = (Join-Path $projRoot 'Bulidlogs')
+$__logDir = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Bulidlogs'
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -58,7 +57,7 @@ if ($py) {
 #           依次向前借位：末位 9 置 0、前一位 +1；前一位也是 9 继续进位
 if (-not $DllVersion) {
     $guiText = [System.IO.File]::ReadAllText((Join-Path $root "injector\ui\gui.cpp"))
-    $m = [regex]::Match($guiText, 'v\d+\.\d+(\.\d+){1,2} · TwinBridgeTB')
+    $m = [regex]::Match($guiText, 'v\d+\.\d+(\.\d+){1,2} · FramePerfect')
     if (-not $m.Success) { throw "无法从 gui.cpp 定位当前版本" }
     $cur = ($m.Value -split ' · ')[0]      # v1.0.x.y
     $parts = $cur -split '\.'
@@ -98,10 +97,24 @@ function Set-Version($file, $pattern) {
     $c = [regex]::Replace($c, $pattern, $repl)
     [System.IO.File]::WriteAllText($file, $c, (New-Object System.Text.UTF8Encoding $false))
 }
-Set-Version (Join-Path $root "injector\ui\gui.cpp")          'v\d+\.\d+(\.\d+){1,2} · TwinBridgeTB'
+Set-Version (Join-Path $root "injector\ui\gui.cpp")          'v\d+\.\d+(\.\d+){1,2} · FramePerfect'
 # v1.1.7.2 修复: 原来指向 native\server\lifecycle.cpp —— 7 个编译单元归堆后该文件已不存在，
 # Set-Version 只打 warning 就返回，DLL 内版本串永远停在旧值。实际文案在 native\logging\log_texts.cpp。
 Set-Version (Join-Path $root "native\logging\log_texts.cpp") 'TwinProxy DLL v\d+\.\d+(\.\d+){1,2}'
+# v1.3.1.18: Java 三处版本常量 + 两个 fabric.mod.json 也必须跟随，否则 jar 版本永远停在旧号
+$jVerFiles = @(
+    @{ f = Join-Path $proj "TwinProxyMod\Src\Common\com\twinproxypatch\TwinProxyPatch.java";                    p = '(VERSION\s*=\s*")[^"]+(")' },
+    @{ f = Join-Path $proj "TwinProxyMod\Src\Renderer\com\twinproxypatchrenderer\TwinProxyPatchRenderer.java";  p = '(VER\s*=\s*")[^"]+(")' },
+    @{ f = Join-Path $proj "TwinProxyMod\Src\Renderer\fabric.mod.json";                                         p = '("version"\s*:\s*")[^"]+(")' },
+    @{ f = Join-Path $proj "TwinProxyMod\Src\Patch\fabric.mod.json";                                            p = '("version"\s*:\s*")[^"]+(")' }
+)
+foreach ($jv in $jVerFiles) {
+    if (-not (Test-Path -LiteralPath $jv.f)) { Write-Warning "缺文件: $($jv.f)"; continue }
+    $jc = [System.IO.File]::ReadAllText($jv.f, [System.Text.Encoding]::UTF8)
+    $jn = [regex]::Replace($jc, $jv.p, ('${1}' + $ModVersion + '${2}'), 1)
+    if ($jn -ne $jc) { [System.IO.File]::WriteAllText($jv.f, $jn, (New-Object System.Text.UTF8Encoding $false)) }
+}
+Write-Host "==> 版本已同步: Java/fabric.mod v$ModVersion"
 # v1.1.0.2: DLL 端面板 web_panel.cpp 已移除（EXE 端独占 60215），无版本同步
 # v1.1.6.6: EXE 内嵌 Web 面板已不显示版本号（避免每次构建后成旧提示），无版本同步
 # v1.1.0.1: C# 独立控制面板（TwinProxyWeb）已弃用，不再同步版本（EXE 内嵌面板 web_panel_exe.cpp 已取代）
@@ -280,7 +293,7 @@ if (-not $SkipJar) {
     # v1.0.8.2: 实例 JSON 路径不再硬编码——优先显式参数，缺省自动发现（含 DLL反射/1.21.11/Fabric 的实例）
     $vjson = $VersionJson
     if (-not $vjson) {
-        $bhl = $verDir
+        $bhl = "D:\BHL\.minecraft\versions"
         if (Test-Path $bhl) {
             # v1.1.6.4: 只认本项目自己的 B 端实例，不再用正则模糊匹配。
             # 旧逻辑的回退正则 'DLL反射|DLL$|1\.21\.11|Fabric' 会命中 26.2-fabric-0.19.3
@@ -351,7 +364,7 @@ if (-not $SkipJar) {
     if ($LASTEXITCODE -ne 0) { throw "渲染器 Mod jar 构建失败" }
 }
 
-# ---------- 9. 代码签名（TwinBridgeTB 证书 v2；失败仅告警，不阻断交付） ----------
+# ---------- 9. 代码签名（FramePerfect 证书 v2；失败仅告警，不阻断交付） ----------
 $signScript = Join-Path $PSScriptRoot "sign.ps1"
 if (Test-Path -LiteralPath $signScript) {
     try {

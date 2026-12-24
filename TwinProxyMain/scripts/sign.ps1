@@ -1,6 +1,6 @@
-﻿# sign.ps1 - 用 TwinBridgeTB 代码签名证书给 产物\ 下 EXE/DLL 签名（v1.0.9.1 起）
+﻿# sign.ps1 - 用 FramePerfect 代码签名证书给 产物\ 下 EXE/DLL 签名（v1.0.9.1 起）
 # 用法: powershell -ExecutionPolicy Bypass -File .\sign.ps1 [-Only both|exe|dll]
-# 证书: TwinBridgeTB_signing_v2.pfx（10 年有效期，已导入当前用户受信任根/发布者）
+# 证书: FramePerfect_signing_v2.pfx（10 年有效期，已导入当前用户受信任根/发布者）
 #
 # v1.1.7.2 变更：
 #   1) 新增 -Only：build_all.ps1 需要在 dll_data.inc 生成之前只签 DLL、最后只签 EXE，
@@ -15,10 +15,10 @@ $ErrorActionPreference = "Stop"
 
 $root   = Split-Path $PSScriptRoot -Parent          # TwinProxyMain
 $proj   = Split-Path $root -Parent                  # TwinProxy
-$pfx    = Join-Path $proj "TwinBridgeTB_signing_v2.pfx"
+$pfx    = Join-Path $proj "FramePerfect_signing_v2.pfx"
 $artif  = Join-Path $proj "产物"
 $signtool = "D:\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
-$certPwd = "TwinBridgeTB@2026"
+$certPwd = "FramePerfect@2026"
 $tsUrl  = "http://timestamp.digicert.com"
 
 $all = @(

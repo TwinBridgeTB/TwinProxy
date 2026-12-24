@@ -1,8 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
-$dump = (Join-Path $projRoot 'logs\block_registry_dump_fixed.json')
-$cfg  = (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL\config\twinproxy\custom_blocks.json')
-$assets = (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL\resourcepacks\bedrock-loader-resource\assets')
+$dump = 'D:\Administrator\mc\1.21.8injector\TwinProxy\logs\block_registry_dump_fixed.json'
+$cfg  = 'D:\BHL\.minecraft\versions\1.21.8NeoForge&1.21.11Fabric@Jar@DLL\config\twinproxy\custom_blocks.json'
+$assets = 'D:\BHL\.minecraft\versions\1.21.8NeoForge&1.21.11Fabric@Jar@DLL\resourcepacks\bedrock-loader-resource\assets'
 
 $j = Get-Content -LiteralPath $dump -Raw | ConvertFrom-Json
 $min = [int]$j.entries[0].id

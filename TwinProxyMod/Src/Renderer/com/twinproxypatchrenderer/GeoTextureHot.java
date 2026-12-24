@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 public final class GeoTextureHot {
 
     public static final String DEFAULT_DIR =
-            new File(System.getProperty("user.dir"), "assets/twinproxypatch").getPath()
+            "D:\\Administrator\\mc\\1.21.8injector\\TwinProxy\\TwinProxyMod\\Src\\Renderer"
                     + "\\assets\\twinproxypatch\\textures\\entity";
 
     private static File dir;

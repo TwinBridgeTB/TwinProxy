@@ -282,7 +282,13 @@ enum LogId : int {
     LT_INTEGRITY_03  = 274,   // native/bootstrap.cpp: 与编译期嵌入基线比对
     LT_INTEGRITY_04  = 275,   // native/bootstrap.cpp: 嵌入基线缺失（开发构建）
     LT_INTEGRITY_05  = 276,   // native/bootstrap.cpp: PE 头抹除结果
-    LT_COUNT = 277
+    LT_MID_LOGIN_20  = 277,   // native/b_server: 登录中段实流包丢弃（防洪流堵死 flush）
+    LT_MID_LOGIN_21  = 278,   // native/b_server: 快照 flush 超时截断
+    LT_MID_LOGIN_22  = 279,   // native/b_server: raw position/gameevent 重发轮次
+    LT_MID_LOGIN_23  = 280,   // native/world: position 写包 future 状态
+    LT_MID_LOGIN_24  = 281,   // native/b_server: finishBLogin 的 ch 与全局 clientChannel 对比
+    LT_MID_LOGIN_25  = 282,   // native/b_server: 旧 clientChannel 占位被新连接顶替
+    LT_COUNT = 283
 };
 
 const char* TextOf(LogId id);     // 取英文预制文案（自检/UI 复用）

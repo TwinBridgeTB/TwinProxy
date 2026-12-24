@@ -18,6 +18,98 @@ public abstract class PacketDecoderMixin {
     @Final
     private java.util.List field_48578;
 
+    /* v1.3.1.11: EC 把 JoinGame 包体塞在 play 表别的 id 上（实测落在 move_minecart 槽位）。
+       原版解完会查剩余字节，我们的 Overwrite 丢了这个检查，垃圾对象直接进 handler → 协议错误。
+       这里运行期在 B 端表里扫出 login 的 id，剩余分支按它重解。 */
+    private static volatile int B_LOGIN_ID = -2;
+    private static volatile int B_LOGIN_REF = 0;
+
+    /* 表一变就重扫；只有 100 项以上的表才整体打日志，避免 configuration 小表刷屏 */
+    private static void scanLoginTable(java.util.List<?> table) {
+        if (table == null)
+            return;
+        int ref = System.identityHashCode(table);
+        if (ref == B_LOGIN_REF)
+            return;
+        B_LOGIN_REF = ref;
+        int found = -2;
+        int n = table.size();
+        for (int i = 0; i < n; i++) {
+            Object t = null;
+            try {
+                t = accessor(table.get(i), "comp_2229");
+            } catch (Throwable ignored) {
+            }
+            if (t == null)
+                continue;
+            String s = String.valueOf(t);
+            if (s.endsWith(":login"))
+                found = i;
+        }
+        B_LOGIN_ID = found;
+        try {
+            com.twinproxypatch.PatchLog.info("b-table: size=" + n + " loginId=" + found);
+            if (n >= 100) {
+                StringBuilder sb = new StringBuilder("b-table dump:");
+                for (int i = 0; i < n; i++) {
+                    Object t = null;
+                    try {
+                        t = accessor(table.get(i), "comp_2229");
+                    } catch (Throwable ignored) {
+                    }
+                    sb.append(' ').append(i).append('=').append(t);
+                }
+                com.twinproxypatch.PatchLog.info(sb.toString());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong MISMATCH_N =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong SHORT_N =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong MALFORMED_N =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong OOB_N =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /* 用 B 端 login codec 解一份包体；要求正好读完，剩一个字节都不算解通 */
+    private static final java.util.concurrent.atomic.AtomicLong LOGINFIX_N =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    private Object loginFix(int id, byte[] body) {
+        if (B_LOGIN_ID < 0 || B_LOGIN_ID >= field_48578.size() || id == B_LOGIN_ID || body == null)
+            return null;
+        // JoinGame 包体就一两百字节，2B/58B 那种高频小包没必要每次都拿 login codec 试一遍
+        if (body.length < 40 || body.length > 4096)
+            return null;
+        try {
+            Object le = field_48578.get(B_LOGIN_ID);
+            Object lc = accessor(le, "comp_2228");
+            if (lc == null)
+                return null;
+            ByteBuf b = io.netty.buffer.Unpooled.wrappedBuffer(body);
+            Object p = ((net.minecraft.class_9139) lc).decode(b);
+            int rest = b.readableBytes();
+            if (p != null && rest == 0) {
+                com.twinproxypatch.PatchLog.info("login-fix: id=" + id + " -> login(" + B_LOGIN_ID
+                        + ") 解通 len=" + body.length);
+                com.twinproxypatch.ExitPacketTracker.onDecoded(B_LOGIN_ID, "clientbound/minecraft:login");
+                return p;
+            }
+            long n = LOGINFIX_N.incrementAndGet();
+            if (n <= 10 || n % 5000 == 0)
+                com.twinproxypatch.PatchLog.warn("login-fix: 解不通 n=" + n + " id=" + id + " len=" + body.length
+                        + " 剩 " + rest + "B");
+        } catch (Throwable t) {
+            long n = LOGINFIX_N.incrementAndGet();
+            if (n <= 10 || n % 5000 == 0)
+                com.twinproxypatch.PatchLog.warn("login-fix: 失败 n=" + n + " id=" + id + " " + t);
+        }
+        return null;
+    }
+
     /* 需要吞掉的包类型名（Via 层误读/转换错误，无法靠"剩余字节容忍"兜底）： */
     private static final String[] DROP_TYPES = new String[]{
         "clientbound/minecraft:set_border_size",
@@ -53,6 +145,14 @@ public abstract class PacketDecoderMixin {
         return false;
     }
 
+    /** 包体快照，不动 readerIndex */
+    private static byte[] snapshot(ByteBuf buf) {
+        int n = buf.readableBytes();
+        byte[] b = new byte[n];
+        buf.getBytes(buf.readerIndex(), b);
+        return b;
+    }
+
     /* 诊断（临时）：注册表/标签包落盘一份原始包体字节。 */
     private static final java.util.Set<String> DIAG_DUMPED =
             java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
@@ -71,7 +171,7 @@ public abstract class PacketDecoderMixin {
             String name = (typeName != null && typeName.indexOf("update_tags") >= 0 ? "tags_" : "reg_") + safe;
             if (!DIAG_DUMPED.add(name))
                 return;
-            java.io.File dir = new java.io.File("logs/twinproxy_diag");
+            java.io.File dir = new java.io.File(com.twinproxypatch.PatchLog.logDir() + "\\twinproxy_diag");
             dir.mkdirs();
             java.io.File f = new java.io.File(dir, "pkt_" + name + ".bin");
             java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
@@ -87,17 +187,93 @@ public abstract class PacketDecoderMixin {
         }
     }
 
-    /* v1.1.7.4 诊断：把进入解码器的前 120 个包按顺序记一行（id / 类型名 / 包体长度 / 前 16 字节）。 */
+    /* v1.3.1.10 诊断：A 端 wire id 全量表。
+       每个 wire id 记首样本/次样本 + 累计数，命中私有特征自动打标。
+       目的：EC 不新增包号、只在既有编号上换包体，必须按包体特征把它们揪出来。 */
     private static final java.util.concurrent.atomic.AtomicInteger DIAG_SEQ =
             new java.util.concurrent.atomic.AtomicInteger();
+    private static final Object W_LOCK = new Object();
+    private static final int WMAX = 512;
+    private static final int[] W_CNT = new int[WMAX];
+    private static final int[] W_NET = new int[WMAX];
+    private static final String[] W_TYPE = new String[WMAX];
+    private static final String[] W_S1 = new String[WMAX];
+    private static java.io.File W_FILE = null;
 
-    private static void diagSeq(int id, Object type, ByteBuf buf) {
-        if (DIAG_SEQ.get() >= 120)
-            return;
-        int n = DIAG_SEQ.incrementAndGet();
+    private static String privateMark(String head) {
+        String h = head.replace(" ", "").toLowerCase();
+        if (h.contains("766961626564726f636b"))
+            return "  <== PRIVATE:viabedrock";
+        if (h.contains("76625f"))
+            return "  <== PRIVATE:vb_";
+        if (h.contains("feffffff0f"))
+            return "  <== SENTINEL:varint-2";
+        if (h.contains("6d696e656372616674"))
+            return "  <== ASCII:minecraft";
+        return "";
+    }
+
+    private static void wireWrite(String s) {
         try {
-            com.twinproxypatch.PatchLog.info("[seq] #" + n + " id=" + id + " type=" + type
-                    + " len=" + buf.readableBytes() + " head=" + headHex(buf, 16));
+            if (W_FILE == null) {
+                java.io.File d = new java.io.File(
+                        com.twinproxypatch.PatchLog.logDir() + "\\twinproxy_diag\\seq");
+                d.mkdirs();
+                String tag;
+                try {
+                    tag = String.valueOf(ProcessHandle.current().pid());
+                } catch (Throwable t) {
+                    tag = String.valueOf(System.currentTimeMillis());
+                }
+                W_FILE = new java.io.File(d, "wire_" + tag + ".txt");
+                java.io.FileOutputStream f0 = new java.io.FileOutputStream(W_FILE, true);
+                try {
+                    f0.write(("== A 端 wire id 表  " + new java.util.Date() + " ==\n").getBytes("UTF-8"));
+                } finally {
+                    f0.close();
+                }
+            }
+            java.io.FileOutputStream f = new java.io.FileOutputStream(W_FILE, true);
+            try {
+                f.write((s + "\n").getBytes("UTF-8"));
+            } finally {
+                f.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void wireTable(int wireId, int netId, Object type, ByteBuf buf) {
+        if (wireId < 0 || wireId >= WMAX)
+            return;
+        String tn = type == null ? "?" : String.valueOf(type);
+        String head = headHex(buf, 32);
+        String sample = "len=" + buf.readableBytes() + " head=" + head;
+        String mark = privateMark(head);
+        synchronized (W_LOCK) {
+            W_CNT[wireId]++;
+            if (W_CNT[wireId] == 1) {
+                W_NET[wireId] = netId;
+                W_TYPE[wireId] = tn;
+                W_S1[wireId] = sample;
+                wireWrite("NEW  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + mark);
+            } else if (W_CNT[wireId] == 2) {
+                wireWrite("ALT  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + mark
+                        + (sample.equals(W_S1[wireId]) ? "  [与首样本相同]" : "  [与首样本不同]"));
+            } else if (W_CNT[wireId] % 500 == 0) {
+                wireWrite("CNT  wire=" + wireId + " net=" + netId + " " + tn + " 累计=" + W_CNT[wireId]);
+            }
+        }
+    }
+
+    private static void diagSeq(int wireId, int netId, Object type, ByteBuf buf) {
+        wireTable(wireId, netId, type, buf);
+        int n = DIAG_SEQ.incrementAndGet();
+        if (n > 300)
+            return;
+        try {
+            com.twinproxypatch.PatchLog.info("[seq] #" + n + " wire=" + wireId + " net=" + netId
+                    + " type=" + type + " len=" + buf.readableBytes() + " head=" + headHex(buf, 16));
         } catch (Throwable ignored) {
         }
     }
@@ -214,6 +390,16 @@ public abstract class PacketDecoderMixin {
             // v1.2.7.5: 越界不再断线。A 端发了 start_configuration 后 B 端切回配置态，
             // 包表从 139 缩到十几项，之后 A 端仍按 PLAY 发 107 这类 id，一抛就整条连接没了。
             // 这里吞掉这一包，让 B 端继续收后面的（配置态被拉回是上游丢包问题，另有规则拦）。
+            try {
+                long on = OOB_N.incrementAndGet();
+                if (on <= 20) {
+                    byte[] oob = snapshot(buf);
+                    com.twinproxypatch.patch.PacketSink.dump("id-oob", id, "id" + id, oob);
+                } else if (on % 5000 == 0) {
+                    com.twinproxypatch.PatchLog.warn("id-oob n=" + on + " id=" + id + " size=" + field_48578.size());
+                }
+            } catch (Throwable ignored) {
+            }
             buf.skipBytes(buf.readableBytes());
             com.twinproxypatch.ExitPacketTracker.onDecodeFailed(
                     id, null, new DecoderException("Packet id out of range: " + id));
@@ -226,21 +412,67 @@ public abstract class PacketDecoderMixin {
             if (anyType != null) {
                 com.twinproxypatch.PatchLog.warn("decode: 包 id 越界已吞 id=" + id
                         + " 状态表=" + field_48578.size());
-                return makeNoopPacket(anyType);
+                return null;
             }
             throw new DecoderException("Packet id out of range: " + id);
         }
+        scanLoginTable(field_48578);
         Object entry = field_48578.get(id);
+        final int mark0 = buf.readerIndex();
         try {
             Object type = accessor(entry, "comp_2229");
-            diagSeq(id, type, buf);
+            diagSeq(netId, id, type, buf);
             diagAddEntity(String.valueOf(type), buf);
+            // EC 世界地图瓦片：包体不是 vanilla 结构（每包 6~9 万字节，字节值域也不像调色板索引），
+            // B 端进解码器必崩。留样后整包丢，不再试解。
+            if (type != null && String.valueOf(type).indexOf("map_item_data") >= 0) {
+                byte[] mapRaw = null;
+                try {
+                    buf.readerIndex(mark0);
+                    mapRaw = snapshot(buf);
+                } catch (Throwable ignored) {
+                }
+                if (mapRaw != null) {
+                    try {
+                        com.twinproxypatch.patch.EcMapSink.accept(id, mapRaw);
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        com.twinproxypatch.patch.PacketSink.count("map", String.valueOf(type), mapRaw.length);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                buf.readerIndex(mark0);
+                buf.skipBytes(buf.readableBytes());
+                return null;
+            }
             if (isDropType(id, type)) {
+                // 规则命中的包先按原版结构认一遍，认得出就原样放行，别一律吞
+                buf.readerIndex(mark0);
+                byte[] conv = com.twinproxypatch.patch.DataTranslator
+                        .attempt(id, String.valueOf(type), snapshot(buf));
+                if (conv != null) {
+                    try {
+                        Object again = ((net.minecraft.class_9139) accessor(entry, "comp_2228"))
+                                .decode(io.netty.buffer.Unpooled.wrappedBuffer(conv));
+                        if (again != null) {
+                            com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
+                            return again;
+                        }
+                    } catch (Throwable t) {
+                        com.twinproxypatch.PatchLog.warn("xlate: 规则包转换后仍解不开 " + type + ": " + t);
+                    }
+                }
+                buf.readerIndex(mark0);
+                try {
+                    com.twinproxypatch.patch.PacketSink.dump("rule", id, String.valueOf(type), snapshot(buf));
+                } catch (Throwable ignored) {
+                }
                 buf.skipBytes(buf.readableBytes());
                 // v1.5.1: 不能返回 null,class_2543(原版 PacketDecoder) 拿到 null
                 // 会调 packet.method_65080()(getType) 抛 NPE 断线。
                 // 改返回"空实现包"：分发时 method_65081 no-op，等价吞包但对象形态合法。
-                return makeNoopPacket(type);
+                return null;
             }
             // v1.1.8.4: chunk 自定义方块 id 占位（严格校验双结构，只在校验通过时落笔）
             blockIdRemap(type, buf);
@@ -263,6 +495,30 @@ public abstract class PacketDecoderMixin {
             } catch (Throwable ignored) {
             }
             Object decoded = ((net.minecraft.class_9139) codec).decode(buf);
+            if (buf.isReadable()) {
+                /* v1.3.1.11: 原版这里会抛 "larger than expected"，Overwrite 时丢了。
+                   剩字节 = id 与实际包体不符（EC 用错槽位发 JoinGame），先按 login 重解；
+                   兜不住就整包丢，别让解了一半的垃圾对象进 handler 触发协议错误。 */
+                int rest = buf.readableBytes();
+                buf.readerIndex(mark0);
+                // 大包（chunk 之类）不拷、不试 login codec，省解码线程的 CPU
+                int bodyLen = buf.readableBytes();
+                byte[] whole = bodyLen <= 4096 ? snapshot(buf) : null;
+                Object lf = whole != null ? loginFix(id, whole) : null;
+                if (lf != null) {
+                    if (diagSnap != null) diagDump(netId, diagType, lf, diagSnap);
+                    return lf;
+                }
+                // 高频错包不再逐条打日志+dump：A 进世界后每秒上千条，同步写盘会把
+                // 解码线程拖死，连带 D 的 writeAndFlush 阻塞、position 发不出去。
+                long mn = MISMATCH_N.incrementAndGet();
+                if (mn <= 20 || mn % 5000 == 0)
+                    com.twinproxypatch.PatchLog.warn("decode-mismatch n=" + mn + " id=" + id + " "
+                            + String.valueOf(type) + " 剩余 " + rest + "B，整包丢弃 len="
+                            + (whole == null ? -1 : whole.length));
+                buf.skipBytes(buf.readableBytes());
+                return null;
+            }
             if (diagSnap != null) diagDump(netId, diagType, decoded, diagSnap);
             // v1.1.1.0: 断线定位,记录最后收到的包 ID + 名字
             com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
@@ -273,12 +529,46 @@ public abstract class PacketDecoderMixin {
             // 换表长或换版本时会把别的包当成它吞掉（而且看不清是谁被吞）。
             Object type = accessor(entry, "comp_2229");
             String typeName = String.valueOf(type);
+            // 先取一份原始包体：后面 rebuild/砍尾/留样都用它
+            byte[] raw = null;
+            try {
+                buf.readerIndex(mark0);
+                raw = snapshot(buf);
+            } catch (Throwable ignored) {
+            }
+            dumpSwallowed(typeName, raw);
+            // 解不出来的包先让 DataTranslator 翻成 B 端能解的结构，翻完再解一次；翻不出来才走下面的吞包分支
+            try {
+                byte[] rebuilt = com.twinproxypatch.patch.DataTranslator
+                        .rebuild(id, typeName, raw);
+                if (rebuilt != null && rebuilt.length > 0) {
+                    Object again = ((net.minecraft.class_9139) accessor(entry, "comp_2228"))
+                            .decode(io.netty.buffer.Unpooled.wrappedBuffer(rebuilt));
+                    if (again != null) {
+                        com.twinproxypatch.ExitPacketTracker.onDecoded(id, typeName);
+                        com.twinproxypatch.PatchLog.info("xlate: 转换后解码成功 id=" + id
+                                + " " + typeName + " len=" + rebuilt.length + " (原 " + e + ")");
+                        return again;
+                    }
+                }
+            } catch (Throwable t) {
+                com.twinproxypatch.PatchLog.warn("xlate: 转换重试失败 " + typeName + ": " + t);
+            }
+            buf.readerIndex(mark0);
+            // 尾部多字段：EC 在标准包后追加字段，B 端 codec 读完就报错。逐字节砍尾重试，砍到能解就发真包
+            if (raw != null && raw.length > 0) {
+                Object trimmed = trimTry(id, typeName, entry, raw);
+                if (trimmed != null)
+                    return trimmed;
+            }
+            buf.readerIndex(mark0);
             // v1.8.10: remove_mob_effect 解码失败 → 吞包兜底，连接不断
             if (typeName.indexOf("remove_mob_effect") >= 0) {
                 com.twinproxypatch.PatchLog.warn("remove_mob_effect decode failed, swallowing (type="
                         + typeName + "): " + e);
+                com.twinproxypatch.patch.PacketSink.dump("mob-effect", id, typeName, raw);
                 buf.skipBytes(buf.readableBytes());
-                return makeNoopPacket(type);
+                return null;
             }
             // v1.2.9.9: 网易负 id 地图包的包体是自研小地图数据，跟 vanilla 结构对不上，
             // 解码崩的方式一次一个（NegativeArraySize / ByteArray bigger than allowed / NBT）。
@@ -286,16 +576,19 @@ public abstract class PacketDecoderMixin {
             if (typeName.indexOf("map_item_data") >= 0) {
                 com.twinproxypatch.PatchLog.warn("decode failed (map), swallowing type="
                         + typeName + " remain=" + buf.readableBytes() + ": " + e);
+                com.twinproxypatch.patch.PacketSink.dump("map-fail", id, typeName, raw);
                 buf.skipBytes(buf.readableBytes());
-                return makeNoopPacket(type);
+                return null;
             }
             // v1.0.9.5: 短包类解码失败（网易魔改短结构/Via 转换残缺：字段声明 > 实际字节）
             // → 吞包保连接。这类包为显示/同步类魔改结构，丢了不影响登录与核心状态。
             if (isShortPacketError(e)) {
-                com.twinproxypatch.PatchLog.warn("decode failed (short packet), swallowing type="
-                        + typeName + " remain=" + buf.readableBytes() + ": " + e);
+                long sn = SHORT_N.incrementAndGet();
+                if (sn <= 20 || sn % 5000 == 0)
+                    com.twinproxypatch.PatchLog.warn("decode failed (short packet) n=" + sn + ", swallowing type="
+                            + typeName + " id=" + id + " remain=" + buf.readableBytes() + ": " + e);
                 buf.skipBytes(buf.readableBytes());
-                return makeNoopPacket(type);
+                return null;
             }
             // v1.2.9.7: NBT 解析失败（class_8911 "Loading NBT data"）→ 吞包保连接。
             // 实机：A 端 map_item_data(44) 映射到 B 端 49，包体已是 NBT 结构，读不出来直接抛，
@@ -304,8 +597,9 @@ public abstract class PacketDecoderMixin {
             if (isNbtError(e) && !isCriticalType(typeName)) {
                 com.twinproxypatch.PatchLog.warn("decode failed (nbt), swallowing type="
                         + typeName + " remain=" + buf.readableBytes() + ": " + e);
+                com.twinproxypatch.patch.PacketSink.dump("nbt", id, typeName, raw);
                 buf.skipBytes(buf.readableBytes());
-                return makeNoopPacket(type);
+                return null;
             }
             // v1.1.6.8: 字段错位型失败（跨版本包体与解码器字段表不匹配）,只吞这一个包保连接。
             // 实机两种形态：
@@ -314,10 +608,27 @@ public abstract class PacketDecoderMixin {
             // 前者是长度字段读成了别的数，后者是 ResourceLocation 读进了文本/颜色串，
             // 同属"包体与声明字段不对应"，无法靠剩余字节容忍修好，只能整体丢弃。
             if (isMalformedFieldError(e)) {
-                com.twinproxypatch.PatchLog.warn("decode failed (malformed field), swallowing type="
-                        + typeName + " remain=" + buf.readableBytes() + ": " + e);
+                long fn = MALFORMED_N.incrementAndGet();
+                if (fn <= 20) {
+                    com.twinproxypatch.PatchLog.warn("decode failed (malformed field), swallowing type="
+                            + typeName + " id=" + id + " remain=" + buf.readableBytes() + ": " + e);
+                    com.twinproxypatch.patch.PacketSink.dump("malformed", id, typeName, raw);
+                } else if (fn % 5000 == 0) {
+                    com.twinproxypatch.PatchLog.warn("decode failed (malformed field) n=" + fn
+                            + " type=" + typeName + " id=" + id);
+                }
                 buf.skipBytes(buf.readableBytes());
-                return makeNoopPacket(type);
+                return null;
+            }
+            // 吸收解不出的包。核心状态包照旧重抛，其余一律吞，别让一条魔改包踢人
+            if (absorbUnknown() && !isCoreType(typeName)) {
+                if (ABSORB_SEEN.add(typeName)) {
+                    com.twinproxypatch.PatchLog.warn("absorb: 吸收解不出的包 type=" + typeName
+                            + " id=" + id + " remain=" + buf.readableBytes() + ": " + e);
+                    com.twinproxypatch.patch.PacketSink.dump("absorb", id, typeName, raw);
+                }
+                buf.skipBytes(buf.readableBytes());
+                return null;
             }
             // v1.1.1.0: 断线定位,重抛/包装前记录失败包 ID + 名字 + 异常
             com.twinproxypatch.ExitPacketTracker.onDecodeFailed(
@@ -326,6 +637,79 @@ public abstract class PacketDecoderMixin {
                 throw e;
             throw new DecoderException(
                 "Failed to decode packet '" + typeName + "'", e);
+        }
+    }
+
+    /* 砍尾上限：EC 一般只多塞几个字段，16 字节足够覆盖 */
+    private static final int TRIM_MAX = 16;
+    private static final java.util.Set<String> TRIM_SEEN =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> SWALLOW_SEEN =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /* 从尾部逐字节砍，砍到 codec 能解为止；成功就返回真包，失败安静回退 */
+    private static Object trimTry(int id, String tn, Object entry, byte[] body) {
+        Object codec;
+        try {
+            codec = accessor(entry, "comp_2228");
+        } catch (Throwable t) {
+            return null;
+        }
+        if (codec == null)
+            return null;
+        int max = Math.min(TRIM_MAX, body.length);
+        for (int cut = 1; cut <= max; cut++) {
+            byte[] t = java.util.Arrays.copyOf(body, body.length - cut);
+            try {
+                Object again = ((net.minecraft.class_9139) codec)
+                        .decode(io.netty.buffer.Unpooled.wrappedBuffer(t));
+                if (again != null) {
+                    com.twinproxypatch.ExitPacketTracker.onDecoded(id, tn);
+                    if (TRIM_SEEN.add(tn))
+                        com.twinproxypatch.PatchLog.info("trim: 砍尾 " + cut + "B 后解通 id=" + id
+                                + " " + tn + " 原长=" + body.length);
+                    return again;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /* 解码失败先记一笔统计，具体样本由各吞包分支按原因落盘 */
+    private static void dumpSwallowed(String tn, byte[] body) {
+        if (tn == null || body == null || body.length == 0)
+            return;
+        try {
+            com.twinproxypatch.patch.PacketSink.count("decode-fail", tn, body.length);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /* 解不出必须重抛的核心状态包：吞了会卡加载、卡位置、血条错乱 */
+    private static final String[] CORE_TYPES = new String[]{
+        "login", "join_game", "respawn", "player_position", "set_health",
+        "level_chunk", "registry_data", "update_tags", "synchronize_tags", "custom_payload"
+    };
+
+    private static final java.util.Set<String> ABSORB_SEEN =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static boolean isCoreType(String tn) {
+        if (tn == null)
+            return true;
+        for (String t : CORE_TYPES)
+            if (tn.indexOf(t) >= 0)
+                return true;
+        return false;
+    }
+
+    private static boolean absorbUnknown() {
+        try {
+            com.twinproxypatch.PatchConfig c = com.twinproxypatch.PatchConfig.CURRENT;
+            return c == null || c.netease == null || c.netease.absorbUnknown;
+        } catch (Throwable t) {
+            return true;
         }
     }
 

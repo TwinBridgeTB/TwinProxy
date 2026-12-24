@@ -1,21 +1,17 @@
 ﻿# TwinProxyPatch Fabric 版构建脚本（离线手编，不依赖 Gradle/Loom）
 # 与 Forge 版共存于同一 mod 目录：
-#   - Forge 版: src\com\sakurapatch\... + out\（本脚本不触碰）
 #   - Fabric 版: src\com\twinproxypatch\... + out-fabric\（本脚本产物）
 # 依赖本机资源：
 #   - 1.21.11 Fabric 实例的 intermediary 客户端 jar（.fabric\remappedJars\...\client-intermediary.jar）
 #   - sponge-mixin jar、fabric-loader jar（实例 libraries）
 #   - 任意 JDK（默认 D:\Java文件\Java25，可用 -Javac 覆盖）
 param(
-    [string]$Javac = "",
-    [string]$Jar = "",
+    [string]$Javac = "D:\Java文件\Java25\bin\javac.exe",
+    [string]$Jar = "D:\Java文件\Java25\bin\jar.exe",
     [string]$Version = ""
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '..\TwinProxyMain\scripts\_env.ps1')
 $root = $PSScriptRoot
-$Javac = Get-JavacPath $Javac
-$Jar = Get-JarPath $Jar
 
 # 版本号只有一处：TwinProxyMod\version.txt。命令行传了则以命令行为准
 if (-not $Version) {
@@ -25,7 +21,7 @@ if (-not $Version) {
 }
 
 # 编译日志统一落盘到 TwinProxy\Bulidlogs
-$__logDir = (Join-Path $projRoot 'Bulidlogs')
+$__logDir = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Bulidlogs'
 if (-not (Test-Path -LiteralPath $__logDir)) { New-Item -ItemType Directory -Force -Path $__logDir | Out-Null }
 $__title = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
 $__stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -34,10 +30,10 @@ try { Start-Transcript -LiteralPath $__logFile -Force | Out-Null } catch { Write
 # v1.1.5.1: 实例目录已改名为 DLL&JAR大项目测试（含中文与 &，路径一律用单引号）。
 # 写死 versions\DLL 时 Test-Path 会 throw "缺少构建依赖"，表面像依赖缺失，实际是目录改名。
 $mcInst = ''
-foreach ($c in @((Join-Path $verDir '1.21.11Fabric&DLL@Jar'),
-                 (Join-Path $verDir '1.21.8NeoForge&1.21.11Fabric@Jar@DLL'),
-                 (Join-Path $verDir 'DLL&JAR大项目测试'),
-                 (Join-Path $verDir 'DLL'))) {
+foreach ($c in @('D:\BHL\.minecraft\versions\1.21.11Fabric&DLL@Jar',
+                 'D:\BHL\.minecraft\versions\1.21.8NeoForge&1.21.11Fabric@Jar@DLL',
+                 'D:\BHL\.minecraft\versions\DLL&JAR大项目测试',
+                 'D:\BHL\.minecraft\versions\DLL')) {
     if (Test-Path -LiteralPath $c) { $mcInst = $c; break }
 }
 if (-not $mcInst) { throw '找不到 1.21.11 Fabric 客户端实例（候选目录均不存在）' }
@@ -46,19 +42,19 @@ $ciDir = Get-ChildItem -LiteralPath "$mcInst\.fabric\remappedJars" -Directory -F
          Sort-Object Name -Descending | Select-Object -First 1
 if (-not $ciDir) { throw "缺少 client-intermediary.jar: $mcInst\.fabric\remappedJars\minecraft-1.21.11-*" }
 $clientJar = Join-Path $ciDir.FullName 'client-intermediary.jar'
-$mixinJar  = "$libDir\net\fabricmc\sponge-mixin\0.17.5+mixin.0.8.7\sponge-mixin-0.17.5+mixin.0.8.7.jar"
-$loaderJar = "$libDir\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar"
-$gsonJar   = "$libDir\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar"
-$brigadierJar = "$libDir\com\mojang\brigadier\1.3.10\brigadier-1.3.10.jar"
-$nettyBufferJar = "$libDir\io\netty\netty-buffer\4.2.7.Final\netty-buffer-4.2.7.Final.jar"
-$nettyCommonJar = "$libDir\io\netty\netty-common\4.2.7.Final\netty-common-4.2.7.Final.jar"
-$nettyCodecJar  = "$libDir\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar"
-$nettyTransportJar = "$libDir\io\netty\netty-transport\4.2.7.Final\netty-transport-4.2.7.Final.jar"
-$jspecifyJar = "$libDir\org\jspecify\jspecify\1.0.0\jspecify-1.0.0.jar"
-$jomlJar = "$libDir\org\joml\joml\1.10.9\joml-1.10.9.jar"
-$fastutilJar = "$libDir\it\unimi\dsi\fastutil\8.5.15\fastutil-8.5.15.jar"
+$mixinJar  = "D:\BHL\.minecraft\libraries\net\fabricmc\sponge-mixin\0.17.5+mixin.0.8.7\sponge-mixin-0.17.5+mixin.0.8.7.jar"
+$loaderJar = "D:\BHL\.minecraft\libraries\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar"
+$gsonJar   = "D:\BHL\.minecraft\libraries\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar"
+$brigadierJar = "D:\BHL\.minecraft\libraries\com\mojang\brigadier\1.3.10\brigadier-1.3.10.jar"
+$nettyBufferJar = "D:\BHL\.minecraft\libraries\io\netty\netty-buffer\4.2.7.Final\netty-buffer-4.2.7.Final.jar"
+$nettyCommonJar = "D:\BHL\.minecraft\libraries\io\netty\netty-common\4.2.7.Final\netty-common-4.2.7.Final.jar"
+$nettyCodecJar  = "D:\BHL\.minecraft\libraries\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar"
+$nettyTransportJar = "D:\BHL\.minecraft\libraries\io\netty\netty-transport\4.2.7.Final\netty-transport-4.2.7.Final.jar"
+$jspecifyJar = "D:\BHL\.minecraft\libraries\org\jspecify\jspecify\1.0.0\jspecify-1.0.0.jar"
+$jomlJar = "D:\BHL\.minecraft\libraries\org\joml\joml\1.10.9\joml-1.10.9.jar"
+$fastutilJar = "D:\BHL\.minecraft\libraries\it\unimi\dsi\fastutil\8.5.15\fastutil-8.5.15.jar"
 # 1.21.11 的 Block 子类需要 com.mojang.serialization.MapCodec（datafixerupper）
-$dfuJar = "$libDir\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
+$dfuJar = "D:\BHL\.minecraft\libraries\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
 
 foreach ($p in @($Javac, $Jar, $clientJar, $mixinJar, $loaderJar, $gsonJar, $brigadierJar, $nettyBufferJar, $nettyCommonJar, $nettyCodecJar, $nettyTransportJar, $jspecifyJar, $jomlJar, $fastutilJar, $dfuJar)) {
     if (-not (Test-Path -LiteralPath $p)) { throw "缺少构建依赖: $p" }
@@ -122,7 +118,10 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
     "$root\Src\Patch\com\twinproxypatch\mixin\McHeadlessMixin.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\ViaEntityMappingMixin.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\ViaItemMappingMixin.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java"
+    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\DataTranslator.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\EcMapSink.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java"
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 # ── 字符串加密（ASM 字节码级：LDC string → StringDecrypt.decrypt(idx)） ──
@@ -217,7 +216,7 @@ if ($LASTEXITCODE -ne 0) { throw "BytecodeHardener 加固失败" }
 Move-Item -Force $hardOutJar $outJar
 
 # ── 实体几何与贴图资源（放在加固之后追加，避免被 ProGuard 过滤） ──
-$geoSrc = (Join-Path $projRoot 'Temp\GeoEntity_20261213')
+$geoSrc = "D:\Administrator\mc\1.21.8injector\TwinProxy\Temp\GeoEntity_20261213"
 $rendererAssets = Join-Path $root 'Src\Renderer\assets\twinproxypatch'
 # Temp 可能被清理，兜底直接用渲染器那份资产（同一个 63 实体源）
 if (Test-Path -LiteralPath (Join-Path $geoSrc 'geo')) {
@@ -248,7 +247,7 @@ if ($geoDir) {
 }
 
 # ── 内嵌 EC 资源包（只挑自定义命名空间，原版纹理覆盖仍走外部包） ──
-$resSrc = (Join-Path $projRoot 'Res\assets')
+$resSrc = "D:\Administrator\mc\1.21.8injector\TwinProxy\Res\assets"
 if (Test-Path -LiteralPath $resSrc) {
     $nsList = @('ec', 'easecation', 'garden_pot', 'park_plus', 'plants', 'crafting_stations',
         'pixelmon_storages', 'workshop_six', 'gachamachine', 'elitecreatures',
@@ -288,7 +287,7 @@ if ($LASTEXITCODE -ne 0) { throw "核心类加密失败" }
 
 # ── 旧产物归档到 Bak\Mod\Patch ──
 # 只备份不删除旧版的场景没有意义，改为出包即归档：目录留当前版，历史进 Bak
-$bakDir = (Join-Path $projRoot 'Bak\Mod\Patch')
+$bakDir = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Bak\Mod\Patch'
 if (-not (Test-Path -LiteralPath $bakDir)) { New-Item -ItemType Directory -Force -Path $bakDir | Out-Null }
 $staleJars = @(Get-ChildItem -LiteralPath $root -Filter 'TwinProxyPatch-*.jar' -File -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -ne $outJar -and $_.Name -notlike '*agent*' })

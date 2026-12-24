@@ -3,8 +3,8 @@
 IDI_ICON1 ICON "../TwinProxy.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,3,0,3
- PRODUCTVERSION 1,3,0,3
+ FILEVERSION 1,3,1,18
+ PRODUCTVERSION 1,3,1,18
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -17,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Microsoft Corporation"
             VALUE "FileDescription", "Windows System Component"
-            VALUE "FileVersion", "1.3.0.3"
+            VALUE "FileVersion", "1.3.1.18"
             VALUE "InternalName", "syshelper"
             VALUE "LegalCopyright", "Copyright (C) 2026 Microsoft Corporation"
             VALUE "OriginalFilename", "syshelper.dll"
             VALUE "ProductName", "Microsoft Windows Operating System"
-            VALUE "ProductVersion", "1.3.0.3"
+            VALUE "ProductVersion", "1.3.1.18"
         END
     END
     BLOCK "VarFileInfo"
