@@ -44,9 +44,16 @@ $jspecifyJar  = "D:\BHL\.minecraft\libraries\org\jspecify\jspecify\1.0.0\jspecif
 $jomlJar      = "D:\BHL\.minecraft\libraries\org\joml\joml\1.10.9\joml-1.10.9.jar"
 $fastutilJar  = "D:\BHL\.minecraft\libraries\it\unimi\dsi\fastutil\8.5.15\fastutil-8.5.15.jar"
 $dfuJar       = "D:\BHL\.minecraft\libraries\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
+# class_2561 是 brigadier 的 Message 实现类，Screen 构造器一碰 Text 就要求它
+$brigadierJar = (Get-ChildItem -LiteralPath 'D:\BHL\.minecraft\libraries\com\mojang\brigadier' -Recurse -Filter 'brigadier-*.jar' |
+                 Sort-Object Name -Descending | Select-Object -First 1).FullName
 # 包计数 mixin 要 ByteBuf
 $nettyBuf     = "D:\BHL\.minecraft\libraries\io\netty\netty-buffer\4.1.118.Final\netty-buffer-4.1.118.Final.jar"
 $nettyCommon  = "D:\BHL\.minecraft\libraries\io\netty\netty-common\4.1.118.Final\netty-common-4.1.118.Final.jar"
+# ModUI 点击上行要 class_2535/class_634 的 netty 血缘（SimpleChannelInboundHandler 在 netty-transport），
+# 逐个补模块是个无底洞，直接把 libraries 下 io\netty 全带上
+$nettyAll = (Get-ChildItem -LiteralPath 'D:\BHL\.minecraft\libraries\io\netty' -Recurse -Filter '*.jar' |
+             ForEach-Object { $_.FullName }) -join ';'
 # 调参与快照直接轮询 GLFW 键位
 $lwjglJar     = "D:\BHL\.minecraft\libraries\org\lwjgl\lwjgl\3.4.1\lwjgl-3.4.1.jar"
 $glfwJar      = "D:\BHL\.minecraft\libraries\org\lwjgl\lwjgl-glfw\3.4.1\lwjgl-glfw-3.4.1.jar"
@@ -76,7 +83,7 @@ $j = [System.Text.RegularExpressions.Regex]::Replace($j, '"version"\s*:\s*"[^"]*
 $srcs = Get-ChildItem -LiteralPath $rroot -Recurse -Filter '*.java' | ForEach-Object { $_.FullName }
 Write-Host "==> javac 编译 $($srcs.Count) 个源文件 (--release 21)"
 & $Javac '-J-Dstdout.encoding=UTF-8' '-J-Dstderr.encoding=UTF-8' --release 21 -proc:none -nowarn -encoding UTF-8 `
-    -cp "$clientJar;$mixinJar;$loaderJar;$gsonJar;$jspecifyJar;$jomlJar;$fastutilJar;$dfuJar;$nettyBuf;$nettyCommon;$lwjglJar;$glfwJar" `
+    -cp "$clientJar;$mixinJar;$loaderJar;$gsonJar;$jspecifyJar;$jomlJar;$fastutilJar;$dfuJar;$brigadierJar;$lwjglJar;$glfwJar;$nettyAll" `
     -d $out $srcs
 if ($LASTEXITCODE -ne 0) { throw "javac 失败，退出码 $LASTEXITCODE" }
 
@@ -84,6 +91,15 @@ Write-Host '==> 组装 jar'
 robocopy $out $stage /E /NFL /NDL /NJH /NJS | Out-Null
 Copy-Item (Join-Path $rroot 'fabric.mod.json') $stage
 Copy-Item (Join-Path $rroot 'mixins.twinproxypatchrenderer.json') $stage
+# 1.3.6.6: 之前这里只打 Src\Renderer\assets（127 个），把整套 EC 资源包漏了，
+# 而 1.3.5.7 里是 5669 个 —— 换了渲染器反而丢贴图，方块只能紫黑。
+# 顺序：先铺 Res\assets（排除 minecraft，那是原版覆盖，进渲染 mod 会盖掉全游戏资源），
+# 再用 Src\Renderer\assets 覆盖同名项，保证 geo/entity 贴图以源码为准。
+$resAssets = 'D:\Administrator\mc\1.21.8injector\TwinProxy\Res\assets'
+if (Test-Path -LiteralPath $resAssets) {
+    Write-Host '==> 合入 EC 资源包'
+    robocopy $resAssets (Join-Path $stage 'assets') /E /NFL /NDL /NJH /NJS /XD (Join-Path $resAssets 'minecraft') | Out-Null
+}
 robocopy (Join-Path $rroot 'assets') (Join-Path $stage 'assets') /E /NFL /NDL /NJH /NJS | Out-Null
 if (Test-Path $outJar) { Remove-Item $outJar -Force }
 & $Jar --create --file $outJar -C $stage .

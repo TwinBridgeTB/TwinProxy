@@ -9,6 +9,10 @@ public final class GeoBridge {
     private static volatile java.lang.reflect.Method RECORD;
     private static volatile java.lang.reflect.Method FORGET;
     private static volatile boolean ABSENT;
+    private static final java.util.concurrent.atomic.AtomicBoolean WARNED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicInteger CNT =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     private GeoBridge() {
     }
@@ -46,6 +50,10 @@ public final class GeoBridge {
                     c = Class.forName("com.twinproxypatchrenderer.geo.GeoEntityRegistry");
                 } catch (ClassNotFoundException e) {
                     ABSENT = true;
+                    /* v1.3.6.5: 两个 mod 不在同一 classloader 时这里一次就永久跳过，
+                       不打这条日志，“NPC 不出”永远查不出是桥断了还是模型没建。 */
+                    if (!WARNED.getAndSet(true))
+                        com.twinproxypatch.PatchLog.warn("geobridge: 看不到渲染器类，实体表不会填充");
                     return;
                 }
                 m = c.getMethod("recordSpawn", int.class, int.class);
@@ -53,7 +61,14 @@ public final class GeoBridge {
                 FORGET = c.getMethod("forget", int.class);
             }
             m.invoke(null, entityId, oldTypeId);
-        } catch (Throwable ignored) {
+            int n = CNT.incrementAndGet();
+            if (n <= 20)
+                com.twinproxypatch.PatchLog.info("geobridge: 通知 eid=" + entityId + " tid=" + oldTypeId + " 第" + n + "次");
+        } catch (Throwable t) {
+            /* v1.3.6.2: 原来这里完全静默，反射断了等于渲染器一辈子收不到 spawn，
+               表现就是"NPC 不出"但日志干净。至少留一条，别再让人靠猜。 */
+            if (!WARNED.getAndSet(true))
+                com.twinproxypatch.PatchLog.warn("geobridge: 通知渲染器失败 " + t);
         }
     }
 

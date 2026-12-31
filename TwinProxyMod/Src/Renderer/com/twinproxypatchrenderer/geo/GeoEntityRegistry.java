@@ -117,7 +117,8 @@ public final class GeoEntityRegistry {
     }
 
     public static boolean isCustomType(int oldTypeId) {
-        return oldTypeId >= MIN && oldTypeId <= MAX;
+        /* v1.3.6.5: 跟 recordSpawn 用同一个口径，配置改过 range 时别一个放一个拒 */
+        return oldTypeId >= GMIN && oldTypeId <= GMAX;
     }
 
     // geo json 热重载：已缓存的渲染器换成新建的模型，返回换了几个

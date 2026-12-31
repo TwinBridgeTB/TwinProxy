@@ -246,23 +246,30 @@ public abstract class PacketDecoderMixin {
     private static void wireTable(int wireId, int netId, Object type, ByteBuf buf) {
         if (wireId < 0 || wireId >= WMAX)
             return;
+        /* v1.3.6.2: 先数次数再决定要不要拼字符串。原来每个下行包都无条件跑
+           headHex(32) + toLowerCase + 四次 contains，进世界后每秒上千包全在烧 CPU 造垃圾，
+           而这两行结果只有第 1、2 次和每 500 次才会被写出去。 */
+        int c;
+        synchronized (W_LOCK) {
+            c = ++W_CNT[wireId];
+        }
+        if (c > 2 && c % 500 != 0)
+            return;
         String tn = type == null ? "?" : String.valueOf(type);
         String head = headHex(buf, 32);
         String sample = "len=" + buf.readableBytes() + " head=" + head;
-        String mark = privateMark(head);
-        synchronized (W_LOCK) {
-            W_CNT[wireId]++;
-            if (W_CNT[wireId] == 1) {
+        if (c == 1) {
+            synchronized (W_LOCK) {
                 W_NET[wireId] = netId;
                 W_TYPE[wireId] = tn;
                 W_S1[wireId] = sample;
-                wireWrite("NEW  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + mark);
-            } else if (W_CNT[wireId] == 2) {
-                wireWrite("ALT  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + mark
-                        + (sample.equals(W_S1[wireId]) ? "  [与首样本相同]" : "  [与首样本不同]"));
-            } else if (W_CNT[wireId] % 500 == 0) {
-                wireWrite("CNT  wire=" + wireId + " net=" + netId + " " + tn + " 累计=" + W_CNT[wireId]);
             }
+            wireWrite("NEW  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + privateMark(head));
+        } else if (c == 2) {
+            wireWrite("ALT  wire=" + wireId + " net=" + netId + " " + tn + " " + sample + privateMark(head)
+                    + (sample.equals(W_S1[wireId]) ? "  [与首样本相同]" : "  [与首样本不同]"));
+        } else {
+            wireWrite("CNT  wire=" + wireId + " net=" + netId + " " + tn + " 累计=" + c);
         }
     }
 
@@ -295,37 +302,6 @@ public abstract class PacketDecoderMixin {
         return new int[]{-1, p};
     }
 
-    /* v1.3.3.3: EC 实体包丢弃判定。position_sync / rotate_head 包体首字段是 VarInt entityId，
-     * 命中 EC 实体表就返回 true，调用方 skip 整包。不动 readerIndex。 */
-    private static boolean dropEcEntityPacket(Object type, ByteBuf buf, int from) {
-        try {
-            String tn = String.valueOf(type);
-            if (tn.indexOf("entity_position_sync") < 0 && tn.indexOf("rotate_head") < 0)
-                return false;
-            int eid = peekVarInt(buf, from, 5);
-            if (eid < 0)
-                return false;
-            return com.twinproxypatch.GeoEntityMap.isEc(eid);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /* 从 from 起的 VarInt 预览，不改 readerIndex */
-    private static int peekVarInt(ByteBuf buf, int from, int maxBytes) {
-        int v = 0, sh = 0;
-        for (int i = 0; i < maxBytes; i++) {
-            if (from + i >= buf.writerIndex())
-                return -1;
-            int x = buf.getUnsignedByte(from + i);
-            v |= (x & 0x7F) << sh;
-            if ((x & 0x80) == 0)
-                return v;
-            sh += 7;
-        }
-        return -1;
-    }
-
     private static void diagAddEntity(String tn, ByteBuf buf) {
         if (tn == null || tn.indexOf("add_entity") < 0) return;
         try {
@@ -337,8 +313,9 @@ public abstract class PacketDecoderMixin {
             if (e[0] < 0 || e[1] + 16 > b.length) return;
             int[] t = readVarInt(b, e[1] + 16);
             if (t[0] < 0) return;
-            com.twinproxypatch.GeoEntityMap.record(e[0], t[0]);
-            com.twinproxypatch.GeoEntityMap.recordEc(e[0], t[0]);
+            /* 这条必然执行（不管后面走不走按值重造），顺手把 spawn 通知给 Renderer，
+               否则它实体表永远是空的 */
+            com.twinproxypatch.patch.GeoBridge.publishSpawn(e[0], t[0]);
             Integer old = AE_IDS.get(t[0]);
             AE_IDS.put(t[0], old == null ? 1 : old + 1);
             int n = AE_N.incrementAndGet();
@@ -456,16 +433,6 @@ public abstract class PacketDecoderMixin {
         final int mark0 = buf.readerIndex();
         try {
             Object type = accessor(entry, "comp_2229");
-            /* v1.3.3.3: EC 自定义实体（实测 200 个）每 tick 的 position_sync / rotate_head 直接丢。
-             * B 端渲染不了它们，转发过去只白烧解码与 tick（两者实测各 55 万次）。 */
-            if (type != null && dropEcEntityPacket(type, buf, mark0)) {
-                buf.skipBytes(buf.readableBytes());
-                com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
-                net.minecraft.class_2596 np = com.twinproxypatch.NoopBridge.makeNoopOfType(type);
-                if (np != null)
-                    return np;
-                return null;
-            }
             diagSeq(netId, id, type, buf);
             diagAddEntity(String.valueOf(type), buf);
             // EC 世界地图瓦片：包体不是 vanilla 结构（每包 6~9 万字节，字节值域也不像调色板索引），
@@ -573,7 +540,20 @@ public abstract class PacketDecoderMixin {
             // v1.1.8.4: chunk 自定义方块 id 占位（严格校验双结构，只在校验通过时落笔）
             // v1.3.2.0: A/B 结构不同的包必须在 decode 前处理。
             // AddEntity / SetEntityMotion / Explode / SpawnPosition 都不拼字节，直接按值造 B 的对象返回。
-            if (mark0 == 0) {
+            /* v1.3.6.1: mark0 是 netId 读完后的指针，至少是 1，原来 `mark0 == 0` 恒假，
+               add_entity / set_entity_motion 的按值重造从写进来那天就没跑过一次。
+               后果：A 端 type id 原样进 B 端注册表，两端字母序有 6 个新增实体插在中途，
+               169/171 之后的类型全错位（69=item 被 B 端当成 interaction，155 的 NPC 落到
+               A 端根本不存在的号上），所以 NPC 看不到、掉落物变成看不见的交互实体。 */
+            /* v1.3.6.5: 原来条件里还挂着 mark0 == 0（恒假），且只放行 add_entity / set_entity_motion，
+               把 recodeByObject 里已经写好的 explode / spawn_position 两个分支关在门外，
+               等于“按值重造”只生效了一半。改成四类平铺，不认识的名字自然走原路。 */
+            String tn0 = type == null ? "" : String.valueOf(type);
+            boolean objectRecode = tn0.indexOf("add_entity") >= 0
+                    || tn0.indexOf("set_entity_motion") >= 0
+                    || tn0.indexOf("explode") >= 0
+                    || tn0.indexOf("spawn_position") >= 0;
+            if (objectRecode) {
                 Object recoded = recodeByObject(type, buf);
                 if (recoded != null) {
                     com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
@@ -829,14 +809,24 @@ public abstract class PacketDecoderMixin {
         if (type == null)
             return null;
         String tn = String.valueOf(type);
+        int mark = buf.readerIndex();
         try {
-            if (tn.indexOf("add_entity") >= 0)
-                return com.twinproxypatch.patch.DataTranslator.addEntity(snapshot(buf));
-            if (tn.indexOf("set_entity_motion") >= 0)
-                return com.twinproxypatch.patch.DataTranslator.motion(snapshot(buf));
+            if (tn.indexOf("add_entity") >= 0) {
+                Object p = com.twinproxypatch.patch.DataTranslator.addEntity(snapshot(buf));
+                // v1.3.6.1: 造完对象必须把包体读空，否则剩余字节留给下一个包，Netty 会连环错位
+                if (p != null) buf.skipBytes(buf.readableBytes());
+                return p;
+            }
+            if (tn.indexOf("set_entity_motion") >= 0) {
+                Object p = com.twinproxypatch.patch.DataTranslator.motion(snapshot(buf));
+                if (p != null) buf.skipBytes(buf.readableBytes());
+                return p;
+            }
             if (tn.indexOf("explode") >= 0) {
-                if (buf.readableBytes() < 25)
+                if (buf.readableBytes() < 25) {
+                    buf.readerIndex(mark);
                     return null;
+                }
                 double x = buf.readDouble(), y = buf.readDouble(), z = buf.readDouble();
                 boolean hasKb = buf.readBoolean();
                 // B 端要的是方块的向量中心（Optional<Vec3>），A 给的还是方块坐标
@@ -858,8 +848,10 @@ public abstract class PacketDecoderMixin {
                         net.minecraft.class_6012.method_34990());
             }
             if (tn.indexOf("spawn_position") >= 0) {
-                if (buf.readableBytes() < 12)
+                if (buf.readableBytes() < 12) {
+                    buf.readerIndex(mark);
                     return null;
+                }
                 net.minecraft.class_2338 pos = net.minecraft.class_2338.method_10092(buf.readLong());
                 float angle = buf.readFloat();
                 buf.skipBytes(buf.readableBytes());
@@ -870,8 +862,10 @@ public abstract class PacketDecoderMixin {
                         dim = mc.field_1687.method_27983();
                 } catch (Throwable ignored) {
                 }
-                if (dim == null)
+                if (dim == null) {
+                    buf.readerIndex(mark);
                     return null;
+                }
                 // A: BlockPos + float angle；B: RespawnData(GlobalPos, yaw, pitch)
                 Object rd = net.minecraft.class_5217.class_12064.method_74895(dim, pos, angle, 0.0f);
                 return new net.minecraft.class_2759((net.minecraft.class_5217.class_12064) rd);
@@ -879,6 +873,9 @@ public abstract class PacketDecoderMixin {
         } catch (Throwable t) {
             com.twinproxypatch.PatchLog.warn("recode: " + tn + " 失败: " + t);
         }
+        // v1.3.6.5: 造不出来就把包体位置退回原位，交给原版解码器按原样读，
+        // 否则读了一半的 readerIndex 会留给 decode，整条流从这条包开始错位
+        buf.readerIndex(mark);
         return null;
     }
     private static void blockIdRemap(Object type, ByteBuf buf) {

@@ -77,36 +77,19 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
 Write-Host "==> javac 编译 (--release 21)"
 $dfuJar = "D:\BHL\.minecraft\libraries\com\mojang\datafixerupper\10.0.21\datafixerupper-10.0.21.jar"
 $cp = "$clientJar;$loaderJar;$gsonJar;$brigadierJar;$nettyBufferJar;$nettyCommonJar;$nettyCodecJar;$nettyTransportJar;$asmJar;$asmTreeJar;$dfuJar"
+# v1.3.6.2: 改成扫目录 + 排除表。Agent 只需要纯 Java 那部分，
+# 报文翻译/地图/ModUI 转发这些挂 MC 类型的类留给 Patch，别塞进 agent jar。
+$srcDirs = @("$root\Src\Common", "$root\Src\Agent")
+$excludeNames = @('AEntityTypes.java', 'DataTranslator.java', 'EcMapSink.java', 'GeoBridge.java', 'ModUiRelay.java')
+$srcs = @()
+foreach ($d in $srcDirs) {
+    $srcs += @(Get-ChildItem -LiteralPath $d -Recurse -Filter '*.java' |
+        Where-Object { $excludeNames -notcontains $_.Name } |
+        ForEach-Object { $_.FullName })
+}
+Write-Host "==> 源文件 $($srcs.Count) 个"
 & $Javac '-J-Dstdout.encoding=UTF-8' '-J-Dstderr.encoding=UTF-8' --release 21 -encoding UTF-8 -XDstringConcat=inline -cp $cp -d $out `
-    "$root\Src\Common\com\twinproxypatch\PatchLog.java" `
-    "$root\Src\Common\com\twinproxypatch\GeoEntityMap.java" `
-    "$root\Src\Common\com\twinproxypatch\RayProbe.java" `
-    "$root\Src\Common\com\twinproxypatch\LogTexts.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchConfig.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchCore.java" `
-    "$root\Src\Common\com\twinproxypatch\ExitPacketTracker.java" `
-    "$root\Src\Common\com\twinproxypatch\NoopBridge.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchGui.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchDiag.java" `
-    "$root\Src\Common\com\twinproxypatch\Translation.java" `
-    "$root\Src\Common\com\twinproxypatch\TranslationC.java" `
-    "$root\Src\Common\com\twinproxypatch\EncLoader.java" `
-    "$root\Src\Common\com\twinproxypatch\ViaErrorTolerance.java" `
-    "$root\Src\Common\com\twinproxypatch\TwinProxyPatch.java" `
-    "$root\Src\Common\com\twinproxypatch\handler\IdRewriteHandler.java" `
-    "$root\Src\Agent\com\twinproxypatch\agent\TwinPatchAgent.java" `
-    "$root\Src\Agent\com\twinproxypatch\agent\Transformed.java" `
-    "$root\Src\Agent\com\twinproxypatch\agent\Hook.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterAction.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterRule.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterRuleSet.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\McMapper.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\McMapperC.java" `
-    "$root\Src\Common\com\twinproxypatch\hotreload\PatchStrategy.java" `
-    "$root\Src\Common\com\twinproxypatch\hotreload\StrategyGateway.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\BlockRegistrar.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java"
+    $srcs
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 # ── 字符串加密（全部 class：patch + agent + handler） ──

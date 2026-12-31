@@ -11,8 +11,16 @@ import java.util.stream.Stream;
 
 public class StringEncryptor {
 
-    // 需要跳过的类（StringDecrypt 自身，避免递归处理）
-    static final String SKIP = "com/twinproxypatch/StringDecrypt";
+    // v1.3.2.5: 解密类名参数化。
+    //   Patch/Agent/Renderer 三个 jar 原先生成同一个 com.twinproxypatch.StringDecrypt，
+    //   但各自的字符串表内容不同；运行时谁先被加载谁生效，另两方按自己的 index 去查
+    //   别人的表，off 累加错位后读到 D 末段越界，表现为
+    //   StringIndexOutOfBoundsException: Index 189 out of bounds for length 189。
+    //   现在由调用方传全限定名，各 jar 各用各的表。
+    static String FQN = "com.twinproxypatch.StringDecrypt";
+    static String SKIP = "com/twinproxypatch/StringDecrypt";
+    static String PKG = "com.twinproxypatch";
+    static String SIMPLE = "StringDecrypt";
 
     // 收集到的字符串（按出现顺序）
     static final List<String> strings = new ArrayList<>();
@@ -20,9 +28,17 @@ public class StringEncryptor {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
-            System.err.println("usage: StringEncryptor <classesDir> <outJavaFile>");
+            System.err.println("usage: StringEncryptor <classesDir> <outJavaFile> [fqcn]");
             System.exit(1);
         }
+        if (args.length >= 3 && args[2] != null && args[2].trim().length() > 0) {
+            FQN = args[2].trim();
+            SKIP = FQN.replace('.', '/');
+            int dot = FQN.lastIndexOf('.');
+            PKG = dot > 0 ? FQN.substring(0, dot) : "";
+            SIMPLE = FQN.substring(dot + 1);
+        }
+        System.out.println("target class = " + FQN);
         Path root = Paths.get(args[0]);
         List<Path> classFiles = new ArrayList<>();
         try (Stream<Path> s = Files.walk(root)) {
@@ -57,8 +73,8 @@ public class StringEncryptor {
         // 不生成 <clinit> 字节码，彻底规避 javac "code too large"（全量 int[] 数组的
         // <clinit> 超过 64KB 上限，DEFINE_LIST 全量注入后字符串增至 467 个即触发）。
         StringBuilder sb = new StringBuilder();
-        sb.append("package com.twinproxypatch;\n\n");
-        sb.append("public final class StringDecrypt {\n");
+        sb.append("package ").append(PKG).append(";\n\n");
+        sb.append("public final class ").append(SIMPLE).append(" {\n");
         sb.append("    private static final int SEG = 1000;\n");
         // D: 加密后的字符数据，每 1000 个 char 切一个 String 段
         sb.append("    private static final String[] D = {\n");
@@ -155,7 +171,7 @@ public class StringEncryptor {
                         super.visitLdcInsn(idx);
                         // invokestatic StringDecrypt.decrypt(int):String
                         super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                            "com/twinproxypatch/StringDecrypt", "decrypt",
+                            SKIP, "decrypt",
                             "(I)Ljava/lang/String;", false);
                     } else {
                         super.visitLdcInsn(cst);

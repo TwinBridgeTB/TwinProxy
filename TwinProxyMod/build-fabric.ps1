@@ -76,54 +76,28 @@ $javaText = [System.IO.File]::ReadAllText($javaSrc, [System.Text.Encoding]::UTF8
 $javaText = [System.Text.RegularExpressions.Regex]::Replace(
     $javaText, 'VERSION\s*=\s*"[^"]*"', "VERSION = `"$Version`"")
 [System.IO.File]::WriteAllText($javaSrc, $javaText, (New-Object System.Text.UTF8Encoding $false))
+# v1.3.6.2: 源文件改成扫目录，不再手写清单。
+# 之前清单是硬编码的，新增一个类忘了登记就报"找不到符号"，而且报错位置在别的文件上，
+# 已经踩过两次（ModUiRelay / ItemRegistrar）。现在只维护"编哪几个目录"。
+$srcDirs = @("$root\Src\Common", "$root\Src\Patch")
+$srcs = @()
+foreach ($d in $srcDirs) {
+    $srcs += @(Get-ChildItem -LiteralPath $d -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
+}
+# Patch 还要带上 Agent 侧的通道/守卫类（跨端共用实现，不能各编一份）。
+# v1.3.6.5: TwinProxyViaGuard 从 Hook.java 里拆出来独立成文件了，这里一并收进来。
+$agentSkip = @('TwinPatchAgent.java', 'AgentTransformer.java', 'Transformed.java')
+$srcs += @(Get-ChildItem -LiteralPath "$root\Src\Agent" -Recurse -Filter '*.java' |
+    Where-Object { $agentSkip -notcontains $_.Name } |
+    ForEach-Object { $_.FullName })
+Write-Host "==> 源文件 $($srcs.Count) 个"
+
 # -XDstringConcat=inline: 强制字符串拼接走 StringBuilder+LDC（默认 invokedynamic 会把字符串藏进
 #   BootstrapMethods，导致 StringEncryptor 的 visitLdcInsn 收集不到，无法加密）
 & $Javac '-J-Dstdout.encoding=UTF-8' '-J-Dstderr.encoding=UTF-8' --release 21 -encoding UTF-8 -XDstringConcat=inline `
     -cp "$clientJar;$mixinJar;$loaderJar;$gsonJar;$brigadierJar;$nettyBufferJar;$nettyCommonJar;$nettyCodecJar;$nettyTransportJar;$jspecifyJar;$jomlJar;$fastutilJar;$dfuJar" `
     -d $out `
-    "$root\Src\Common\com\twinproxypatch\PatchLog.java" `
-    "$root\Src\Common\com\twinproxypatch\GeoEntityMap.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\AEntityTypes.java" `
-    "$root\Src\Common\com\twinproxypatch\RayProbe.java" `
-    "$root\Src\Common\com\twinproxypatch\LogTexts.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchConfig.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchCore.java" `
-    "$root\Src\Common\com\twinproxypatch\ExitPacketTracker.java" `
-    "$root\Src\Common\com\twinproxypatch\NoopBridge.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchGui.java" `
-    "$root\Src\Common\com\twinproxypatch\PatchDiag.java" `
-    "$root\Src\Common\com\twinproxypatch\Translation.java" `
-    "$root\Src\Common\com\twinproxypatch\TranslationC.java" `
-    "$root\Src\Common\com\twinproxypatch\EncLoader.java" `
-    "$root\Src\Common\com\twinproxypatch\ViaErrorTolerance.java" `
-    "$root\Src\Common\com\twinproxypatch\TwinProxyPatch.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\ClientConfigurationPacketListenerImplMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\IdMapFallbackMixin.java" `
-    "$root\Src\Common\com\twinproxypatch\handler\IdRewriteHandler.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\DisconnectedScreenMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\MinecraftMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\PacketDecoderMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\PacketDecoderOuterMixin.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterAction.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterRule.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\PacketFilterRuleSet.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\McMapper.java" `
-    "$root\Src\Common\com\twinproxypatch\policy\McMapperC.java" `
-    "$root\Src\Common\com\twinproxypatch\hotreload\PatchStrategy.java" `
-    "$root\Src\Common\com\twinproxypatch\hotreload\StrategyGateway.java" `
-    "$root\Src\Patch\com\twinproxypatch\patch\BlockStateFallback.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\BlockRegistrar.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\BlockStateIdRemapMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\ViaBlockStateMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\McHeadlessMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\ViaEntityMappingMixin.java" `
-    "$root\Src\Patch\com\twinproxypatch\mixin\ViaItemMappingMixin.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\DataTranslator.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\GeoBridge.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\EcMapSink.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java" `
-    "$root\Src\Agent\com\twinproxypatch\agent\Hook.java"
+    $srcs
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 # ── 字符串加密（ASM 字节码级：LDC string → StringDecrypt.decrypt(idx)） ──

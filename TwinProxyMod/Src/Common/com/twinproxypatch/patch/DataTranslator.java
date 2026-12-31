@@ -27,7 +27,8 @@ public final class DataTranslator {
         if (n <= 5 || n % 500 == 0)
             PatchLog.info("xlate: map id=" + id + " len=" + body.length
                     + " head=" + hex(body, 16));
-        EcMapSink.accept(id, body);
+        /* v1.3.6.2: 不再在这里 accept。解码分支已经先喂过 EcMapSink 了，
+           两个入口都调等于每个 6~9 万字节的地图包落两遍盘。 */
         return emptyUpdate();
     }
 
@@ -180,21 +181,18 @@ public final class DataTranslator {
     /* 1.3.2.3: A 端 tid -> A 端名字 -> B 端同名类型。
        两端 EntityType 注册顺序有 131/151 错位（B 端新增 6 个插在中途），
        直接 byId 查会把 CAT 解成 CAMEL_HUSK 之后的所有类型全shift。 */
+    /* v1.3.6.2: 删掉原来按 raw id 硬取的兜底（method_10200）。
+       两端字母序中间插了 6 个新实体，同一个 id 在 B 端是不同的东西，
+       这条兜底等于"查不到名字就随便造一个"，比退到 carrier 更糟。 */
     private static net.minecraft.class_1299<?> resolveType(int tid) {
         String nm = AEntityTypes.nameOf(tid);
         if (nm == null)
             nm = com.twinproxypatch.GeoEntityMap.typeNameForOldId(tid);
-        if (nm != null) {
-            try {
-                Object o = net.minecraft.class_7923.field_41177.method_63535(
-                        net.minecraft.class_2960.method_60654("minecraft:" + nm));
-                if (o instanceof net.minecraft.class_1299)
-                    return (net.minecraft.class_1299<?>) o;
-            } catch (Throwable ignored) {
-            }
-        }
+        if (nm == null)
+            return null;
         try {
-            Object o = net.minecraft.class_7923.field_41177.method_10200(tid);
+            Object o = net.minecraft.class_7923.field_41177.method_63535(
+                    net.minecraft.class_2960.method_60654("minecraft:" + nm));
             if (o instanceof net.minecraft.class_1299)
                 return (net.minecraft.class_1299<?>) o;
         } catch (Throwable ignored) {

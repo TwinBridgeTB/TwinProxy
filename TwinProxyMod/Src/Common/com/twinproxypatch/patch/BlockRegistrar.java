@@ -213,11 +213,14 @@ public final class BlockRegistrar {
                 PatchLog.info("blockreg: 已注册 " + ok + " 个自定义方块（失败 " + fail
                         + "），已映射 " + mapped + " 个状态 id；形状 模型="
                         + shapeFromModel + " 整块=" + shapeFallback);
-                if (ctx.ready)
+                if (ctx.ready) {
                     PatchLog.info("itemreg: 已注册 " + itemOk + " 个 BlockItem（失败 " + itemFail
                             + "），ITEM 表大小 " + ctx.sizeBefore + " -> " + ctx.sizeAfter());
-                else
+                    // v1.3.6.0: 方块物品之外，纯物品也补上，否则手持/物品栏就是紫黑 missing
+                    ItemRegistrar.registerMissing(ctx, idOf, register, createKey);
+                } else {
                     PatchLog.warn("itemreg: 物品注册表定位失败，" + ctx.reason);
+                }
             } catch (Throwable t) {
                 initFailed = true;
                 PatchLog.warn("blockreg: 初始化失败，保持泥土占位: " + t);
@@ -506,7 +509,8 @@ public final class BlockRegistrar {
     }
 
     /* v1.2.5.0: 物品注册上下文。全部自适应反射，任何一步探测失败都只降级成"不注册物品"， */
-    private static final class ItemCtx {
+    /* v1.3.6.0: 改成包可见，给 ItemRegistrar 复用同一套探测结果（纯物品用 itemCtor） */
+    static final class ItemCtx {
         final boolean ready;
         final String reason;
         final Object registry;
@@ -514,6 +518,7 @@ public final class BlockRegistrar {
         final Constructor<?> ctor;
         final Constructor<?> settingsCtor;
         final Method setRegistryKey;
+        Constructor<?> itemCtor;
         int sizeBefore;
         private Method sizeMethod;
 
@@ -559,7 +564,7 @@ public final class BlockRegistrar {
     }
 
     /** 用 minecraft:stone 做探针，找出返回 Item 的那个 Registry 字段，即 Registries.ITEM */
-    private static Object findItemRegistry(Class<?> registriesCls, Class<?> registryCls,
+    static Object findItemRegistry(Class<?> registriesCls, Class<?> registryCls,
             Class<?> idCls, Class<?> itemCls, Method idOf) {
         java.util.List<Method> gets = new java.util.ArrayList<>();
         for (Method m : registryCls.getMethods()) {
@@ -598,7 +603,7 @@ public final class BlockRegistrar {
         return null;
     }
 
-    private static ItemCtx prepareItemCtx(Class<?> registriesCls, Class<?> registryCls, Class<?> idCls,
+    static ItemCtx prepareItemCtx(Class<?> registriesCls, Class<?> registryCls, Class<?> idCls,
             Class<?> propsCls, Method createRegistryKey, Method createKey, Method idOf, Method register) {
         try {
             Class<?> itemCls = Class.forName("net.minecraft.class_1792");
@@ -666,8 +671,17 @@ public final class BlockRegistrar {
 
             ItemCtx ctx = new ItemCtx(true, "ok", registry, regKey, ctor, settingsCtor, setKey);
             ctx.sizeBefore = ctx.sizeAfter();
+            // v1.3.6.0: 纯物品（枪 / 刷怪蛋 / 作物）没有 Block，BlockItem 那条路救不了，得用 Item(Settings)
+            try {
+                Constructor<?> ic = Class.forName("net.minecraft.class_1792").getDeclaredConstructor(settingsCls);
+                ic.setAccessible(true);
+                ctx.itemCtor = ic;
+            } catch (Throwable t) {
+                PatchLog.warn("itemreg: Item 构造器探测失败: " + t);
+            }
             PatchLog.info("itemreg: 物品注册就绪，BlockItem=" + ctor.getName()
-                    + " settings=" + settingsCtor.getName() + " registryKey=" + (setKey == null ? "缺失" : setKey.getName()));
+                    + " settings=" + settingsCtor.getName() + " registryKey=" + (setKey == null ? "缺失" : setKey.getName())
+                    + " itemCtor=" + (ctx.itemCtor == null ? "缺失" : "ok"));
             return ctx;
         } catch (Throwable t) {
             return new ItemCtx(false, String.valueOf(t), null, null, null, null, null);

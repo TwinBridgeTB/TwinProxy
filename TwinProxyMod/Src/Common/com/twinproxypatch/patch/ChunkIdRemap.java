@@ -329,7 +329,7 @@ public final class ChunkIdRemap {
                 // 结构完整才落笔（等长改写，直接覆盖原字节位）
                 for (int i = 0; i < edits.size(); i++) {
                     int[] e = edits.get(i);
-                    writeVarintAt(b, e[0], e[1], e[2]);
+                    writeVarIntAt(b, e[0], e[1], e[2]);
                 }
                 if (pre) {
                     if (rec.isEmpty())
@@ -405,14 +405,6 @@ public final class ChunkIdRemap {
             Integer orig = VIA_REC.get(viaKey(b, sec, idx));
             if (orig != null && orig.intValue() != val)
                 edits.add(new int[] { at, len, orig.intValue() });
-        }
-    }
-
-    private static void writeVarintAt(byte[] b, int off, int len, int val) {
-        int v = val;
-        for (int i = 0; i < len; i++) {
-            b[off + i] = (byte) ((v & 0x7F) | (i < len - 1 ? 0x80 : 0));
-            v >>>= 7;
         }
     }
 

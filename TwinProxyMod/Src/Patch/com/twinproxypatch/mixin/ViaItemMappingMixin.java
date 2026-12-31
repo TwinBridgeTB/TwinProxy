@@ -25,6 +25,9 @@ public abstract class ViaItemMappingMixin {
     private static final Map<Integer, Integer> UNKNOWN = new ConcurrentHashMap<Integer, Integer>();
     private static final AtomicInteger HITS = new AtomicInteger();
     private static volatile int fallbackNewId = -1;
+    /** v1.3.6.0: 实机把未知 id 全落盘，用来定 EC 物品在 A 端的 id 起点 */
+    private static final java.util.Set<Integer> SEEN = java.util.Collections.synchronizedSet(new java.util.TreeSet<Integer>());
+    private static volatile boolean dumped;
 
     @Inject(method = "getItemMappings", at = @At("RETURN"), cancellable = true)
     private void twinproxy$wrapItemMappings(CallbackInfoReturnable<Object> cir) {
@@ -66,6 +69,28 @@ public abstract class ViaItemMappingMixin {
         return v;
     }
 
+    /** 见过的未知 id 落盘，一行一个；配合 ItemRegistrar 的注册顺序就能对出名字 */
+    private static void dumpUnknown() {
+        try {
+            java.util.List<Integer> ids = new java.util.ArrayList<Integer>(SEEN);
+            java.util.Collections.sort(ids);
+            StringBuilder sb = new StringBuilder();
+            sb.append("# 未知物品 id（A 端旧 id），共 ").append(ids.size()).append(" 个\r\n");
+            if (!ids.isEmpty()) {
+                sb.append("# 范围 ").append(ids.get(0)).append(" .. ").append(ids.get(ids.size() - 1)).append("\r\n");
+                sb.append("# 顺序 = 从小到大，和 config/twinproxy/item_registry_dump.txt 的注册顺序对表\r\n");
+            }
+            for (int v : ids)
+                sb.append(v).append("\r\n");
+            java.nio.file.Path p = java.nio.file.Paths.get("config", "twinproxy", "unknown_item_ids.txt");
+            if (p.getParent() != null)
+                java.nio.file.Files.createDirectories(p.getParent());
+            java.nio.file.Files.write(p, sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            dumped = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static final class ItemFixHandler implements InvocationHandler {
 
         private final Object delegate;
@@ -89,11 +114,14 @@ public abstract class ViaItemMappingMixin {
                     return r;
                 Integer old = UNKNOWN.get(id);
                 UNKNOWN.put(id, old == null ? 1 : old + 1);
+                SEEN.add(id);
                 int n = HITS.incrementAndGet();
                 if (n <= 40)
                     PatchLog.info("itemmap: 未知物品 id=" + id + " 第" + n + "次");
                 if (n % 200 == 0)
                     PatchLog.info("itemmap: 未知物品累计 " + n + "，id 分布 " + UNKNOWN);
+                if (!dumped || n % 100 == 0)
+                    dumpUnknown();
                 return fallback(delegate);
             }
             try {
