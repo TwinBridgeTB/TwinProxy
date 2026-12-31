@@ -179,6 +179,17 @@ bool cacheNettyRefs(JNIEnv* env, jobject mcLoader) {
         env->GetMethodID(ctxCls, JniS(kJ_0024), JniS(kJ_0025));
     env->DeleteLocalRef(ctxCls);
 
+    // v1.3.6.8: Channel.pipeline() 单独取。描述符与 ctx.pipeline() 相同，但方法 ID 绑在
+    // Channel 接口上；错用 ctxCls 的 ID 去调 NioSocketChannel 会抛 IncompatibleClassChangeError。
+    jclass chCls = LoadClassInLoader(env, mcLoader, "io.netty.channel.Channel");
+    if (chCls) {
+        g_relay.netty.channelCls = static_cast<jclass>(env->NewGlobalRef(chCls));
+        g_relay.netty.channelPipelineMid = env->GetMethodID(chCls, JniS(kJ_0022), JniS(kJ_0023));
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        env->DeleteLocalRef(chCls);
+    }
+
     jclass pipCls = LoadClassInLoader(env, mcLoader, "io.netty.channel.ChannelPipeline");
     if (!pipCls) {
         Dbg("Relay: couldn't load ChannelPipeline");

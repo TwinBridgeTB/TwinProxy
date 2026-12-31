@@ -414,7 +414,20 @@ bool UplinkHandler_AttachToChannel(JNIEnv* env, jobject channel) {
             return false;
     }
 
-    jobject pipeline = env->CallObjectMethod(channel, g_relay.netty.pipelineMid);
+    /* v1.3.6.8: 原来无条件用 g_relay.netty.pipelineMid（属于 ChannelHandlerContext 接口），
+       拿 Channel 当接收者调用，JVM 直接抛
+       IncompatibleClassChangeError: NioSocketChannel does not implement ChannelHandlerContext。
+       按实参类型选对方法 ID，通道是 ctx 还是 channel 都能挂。 */
+    jmethodID pipeMid = g_relay.netty.pipelineMid;
+    if (g_relay.netty.channelCls && g_relay.netty.channelPipelineMid &&
+        env->IsInstanceOf(channel, g_relay.netty.channelCls)) {
+        pipeMid = g_relay.netty.channelPipelineMid;
+    }
+    if (!pipeMid) {
+        LogText(logtext::LT_UPLINK_03);
+        return false;
+    }
+    jobject pipeline = env->CallObjectMethod(channel, pipeMid);
     if (!pipeline || env->ExceptionCheck()) {
         LogAndClearException(env, JniS(kJ_0459));
         if (pipeline)

@@ -18,6 +18,10 @@ struct RelayHandler {
     struct NettyRefs {
         jclass    contextCls           = nullptr;
         jmethodID pipelineMid          = nullptr;
+        // v1.3.6.8: Channel 自己也有 pipeline()，描述符一样但方法 ID 属于不同接口。
+        // 拿 contextCls 的 ID 去调 NioSocketChannel 会抛 IncompatibleClassChangeError。
+        jclass    channelCls           = nullptr;
+        jmethodID channelPipelineMid   = nullptr;
         jmethodID fireChannelReadMid   = nullptr;
         jmethodID ctxWriteMid          = nullptr;
         jmethodID ctxWriteFlushMid     = nullptr;

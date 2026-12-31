@@ -23,13 +23,16 @@ bool GetRealRoamingAppData(char* out, size_t cap) {
     return n > 0;
 }
 
+// v1.3.6.8: 不再弹 MessageBox。Dbg 全是「桥某处不可用」的诊断，每次连接都弹窗会把游戏挡住，
+// 诊断信息写日志 + 调试器输出就够了。
 void Dbg(const char* fmt, ...) {
     char buf[1024];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    MessageBoxA(nullptr, buf, "TwinProxy", MB_OK);
+    OutputDebugStringA(buf);
+    OutputDebugStringA("\n");
     LogText(logtext::LT_DUMP_09, buf);
 }
 
