@@ -19,6 +19,10 @@ bool BServer_IsBActive();
 std::recursive_mutex& BServer_DispatchMutex();
 void BServer_ForwardToB(JNIEnv* env, jobject packet);
 
+// 1.3.6.9: A 端曾经收到的 add_entity 原始包缓存一份，B 进世界时重放。
+// A 已经站在世界里的实体，S 不会再发 add_entity；不补发 B 就一个实体都看不到。
+void BServer_ReplayAddEntities(JNIEnv* env, jobject ch);
+
 // Pre-connection injection: wait for B before allowing A to join the server.
 bool BServer_IsLoginIntention(JNIEnv* env, jobject packet);
 bool BServer_WaitForBConnected(int timeoutMs);
@@ -384,6 +388,8 @@ struct JavaBindings {
     jclass registryDataCls = nullptr;             // configuration.ClientboundRegistryDataPacket
     jmethodID registryDataCtor = nullptr;         // <init>(Lnet/minecraft/resources/ResourceKey;Ljava/util/List;)V
     jclass updateTagsPacketCls = nullptr;         // common.ClientboundUpdateTagsPacket
+    jclass addEntityPacketCls = nullptr;          // game.ClientboundAddEntityPacket（A 端类）
+    jmethodID addEntityIdMid = nullptr;           // getId()I，重放去重用
     jclass registriesCls = nullptr;               // net.minecraft.core.registries.Registries
     jfieldID wolfSoundVariantFid = nullptr;         // Registries.WOLF_SOUND_VARIANT (ResourceKey)
     jclass collectionsCls = nullptr;              // java.util.Collections

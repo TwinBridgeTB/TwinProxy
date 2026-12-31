@@ -295,7 +295,11 @@ enum LogId : int {
     LT_UPLINK_03     = 287,   // native/netty/uplink_handler.cpp: 上行 handler 挂载失败
     LT_UPLINK_04     = 288,   // native/netty/uplink_handler.cpp: 透明转发到 S
     LT_UPLINK_05     = 289,   // native/netty/uplink_handler.cpp: 透明转发失败，退到 Agent 重发
-    LT_COUNT = 290
+    LT_ENTCACHE_01   = 290,   // native/b_server: 缓存 A 的 add_entity
+    LT_ENTCACHE_02   = 291,   // native/b_server: B 进世界后重放实体
+    LT_ENTCACHE_03   = 292,   // native/b_server: 实体包类不可用
+    LT_ENTCACHE_04   = 293,   // native/b_server: 重放时跳过 B 已收过的实体
+    LT_COUNT = 294
 };
 
 const char* TextOf(LogId id);     // 取英文预制文案（自检/UI 复用）

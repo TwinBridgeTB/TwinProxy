@@ -16,6 +16,7 @@
 #include "rule_engine/policy_rules.h"
 #include <mutex>
 #include <vector>
+#include <deque>
 
 // =========================================================================
 //  原 b_server\lifecycle.cpp
@@ -2648,6 +2649,8 @@ void handleClientPacket(JNIEnv* env, jobject ctx, jobject msg) {
                 server.handoff.state() == LoginHandoff::State::Active) {
                 server.clientState.store(ClientState::Play, std::memory_order_release);
                 LogText(logtext::LT_MID_LOGIN_01);
+                // 1.3.6.9: B 已经真正进了世界，把 A 那批常驻实体补发给它。
+                BServer_ReplayAddEntities(env, ch);
             }
             return;
         }
@@ -2671,6 +2674,78 @@ void handleClientPacket(JNIEnv* env, jobject ctx, jobject msg) {
 } // namespace proxy_server
 
 using namespace proxy_server;
+
+// ---- 1.3.6.9: A 端 add_entity 缓存 + B 进世界补发 ----
+// A 已经站在世界里的实体，S 不会再发 add_entity；B 后加入就只能看到一个空世界。
+// 这里把 A 收到的 add_entity 原包留一份（按实体 id 覆盖），B 一进世界就照着重放，
+// 走的是和实时转发完全相同的写包路径，A→B 的字段修正照旧由 B 端 Patch 处理。
+namespace {
+struct AddEntityCache {
+    static constexpr size_t kMax = 4000;
+    std::mutex mu;
+    std::unordered_map<jint, jobject> byId;   // entityId -> GlobalRef(packet)
+    std::deque<jint> order;                   // 淘汰顺序
+};
+AddEntityCache g_addEnt;
+std::atomic<unsigned> g_entCacheHits{0};
+
+void CacheAddEntityFromA(JNIEnv* env, jobject packet) {
+    if (!server.refs.addEntityIdMid) return;
+    jint id = env->CallIntMethod(packet, server.refs.addEntityIdMid);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return;
+    }
+    jobject ref = env->NewGlobalRef(packet);
+    if (!ref) return;
+    unsigned total = 0;
+    {
+        std::lock_guard<std::mutex> l(g_addEnt.mu);
+        auto it = g_addEnt.byId.find(id);
+        if (it != g_addEnt.byId.end()) {
+            env->DeleteGlobalRef(it->second);
+            it->second = ref;
+        } else {
+            g_addEnt.byId.emplace(id, ref);
+            g_addEnt.order.push_back(id);
+            while (g_addEnt.order.size() > AddEntityCache::kMax) {
+                jint old = g_addEnt.order.front();
+                g_addEnt.order.pop_front();
+                auto o = g_addEnt.byId.find(old);
+                if (o != g_addEnt.byId.end()) {
+                    env->DeleteGlobalRef(o->second);
+                    g_addEnt.byId.erase(o);
+                }
+            }
+        }
+        total = static_cast<unsigned>(g_addEnt.byId.size());
+    }
+    unsigned n = g_entCacheHits.fetch_add(1) + 1;
+    if (n <= 5 || (n % 500) == 0)
+        LogText(logtext::LT_ENTCACHE_01, (int)id, (int)total);
+}
+}
+
+void BServer_ReplayAddEntities(JNIEnv* env, jobject ch) {
+    if (!ch) return;
+    std::vector<jobject> batch;
+    {
+        std::lock_guard<std::mutex> l(g_addEnt.mu);
+        batch.reserve(g_addEnt.byId.size());
+        for (auto& kv : g_addEnt.byId) {
+            jobject p = env->NewLocalRef(kv.second);
+            if (p) batch.push_back(p);
+        }
+    }
+    if (batch.empty()) return;
+    int sent = 0;
+    for (jobject p : batch) {
+        writeClientPacket(env, ch, p);
+        env->DeleteLocalRef(p);
+        ++sent;
+    }
+    LogText(logtext::LT_ENTCACHE_02, sent);
+}
 
 static void BServer_ForwardToBInner(JNIEnv* env, jobject packet);
 void DumpPacketFields(JNIEnv* env, jobject packet, const char* tag);
@@ -2797,6 +2872,10 @@ static void BServer_ForwardToBInner(JNIEnv* env, jobject packet) {
         LogText(logtext::LT_A_01);
         return;
     }
+
+    // 1.3.6.9: 不管当前是哪个阶段，先把 A 侧实体生成包留档，B 进世界后补发。
+    if (server.refs.addEntityPacketCls && env->IsInstanceOf(packet, server.refs.addEntityPacketCls))
+        CacheAddEntityFromA(env, packet);
 
     std::lock_guard<std::recursive_mutex> dispatch(server.dispatchMutex);
     ClientState state = server.clientState.load(std::memory_order_acquire);
@@ -3653,6 +3732,28 @@ static bool cacheProtocolBindings(JNIEnv* env, jobject mcLoader) {
         if (env->ExceptionCheck())
             env->ExceptionClear();
         env->DeleteLocalRef(ut);
+    }
+    // 1.3.6.9: A 的实体生成包类 + 取 id 的方法，供上面那套缓存识别与去重。
+    {
+        jclass ae = loadOrFind(env, mcLoader,
+                               "net.minecraft.network.protocol.game.ClientboundAddEntityPacket",
+                               "Lnet/minecraft/network/protocol/game/ClientboundAddEntityPacket;");
+        if (ae) {
+            server.refs.addEntityPacketCls = static_cast<jclass>(env->NewGlobalRef(ae));
+            jmethodID gid = env->GetMethodID(ae, "getId", "()I");
+            if (!gid && env->ExceptionCheck()) {
+                env->ExceptionClear();
+                gid = env->GetMethodID(ae, "b", "()I");
+            }
+            if (env->ExceptionCheck())
+                env->ExceptionClear();
+            server.refs.addEntityIdMid = gid;
+            env->DeleteLocalRef(ae);
+            if (!server.refs.addEntityPacketCls || !server.refs.addEntityIdMid)
+                LogText(logtext::LT_ENTCACHE_03, "getId");
+        } else {
+            LogText(logtext::LT_ENTCACHE_03, "ClientboundAddEntityPacket");
+        }
     }
     // ClientboundRegistryDataPacket: Via clients reject ClientboundFinishConfiguration
     jclass rdp = loadOrFind(env, mcLoader, "net.minecraft.network.protocol.configuration.ClientboundRegistryDataPacket",
