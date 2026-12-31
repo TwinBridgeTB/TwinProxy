@@ -11,6 +11,7 @@
     "MinecraftMixin",
     "PacketDecoderMixin",
     "PacketDecoderOuterMixin",
+    "SynchedEntityDataToleranceMixin",
     "ViaBlockStateMixin",
     "McHeadlessMixin",
     "ViaEntityMappingMixin",
