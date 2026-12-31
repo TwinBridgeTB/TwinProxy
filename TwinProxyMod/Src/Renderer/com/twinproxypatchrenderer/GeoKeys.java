@@ -52,6 +52,16 @@ public final class GeoKeys {
                 GeoAnim.nextSpeed();
                 hint = "动画 " + GeoAnim.speed() + "x";
             }
+            // F10：开 ModUI 交互界面（EC 下发的自定义 UI，带鼠标可点）
+            if (noGui && edge(win, GLFW.GLFW_KEY_F10)) {
+                if (com.twinproxypatchrenderer.modui.ModUiHud.get().hasAny()) {
+                    mc.method_1507(new com.twinproxypatchrenderer.modui.ModUiScreen());
+                    hint = "ModUI 界面";
+                } else {
+                    hint = "ModUI 没数据";
+                    RLog.info("ModUI 界面没数据 " + com.twinproxypatchrenderer.modui.ModUiHud.get().stat());
+                }
+            }
         } catch (Throwable t) {
             RLog.info("调试键轮询失败 " + t);
         }

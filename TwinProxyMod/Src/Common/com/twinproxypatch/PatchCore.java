@@ -44,6 +44,8 @@ public final class PatchCore {
 
     // ---- 渲染线程任务队列 ----
     private static final ConcurrentLinkedQueue<Runnable> RENDER_TASKS = new ConcurrentLinkedQueue<>();
+    // v1.3.3.2: ConcurrentLinkedQueue.size() 要遍历整条链，投任务前算一次太亏，改独立计数
+    private static final AtomicInteger RENDER_TASKS_N = new AtomicInteger();
 
     // ---- 重连状态 ----
     private static final AtomicInteger RECONNECT_LEFT = new AtomicInteger(0);
@@ -101,16 +103,20 @@ public final class PatchCore {
     public static void runOnRenderThread(Runnable r) {
         if (r != null) {
             // 队列满了就丢弃旧任务，防止无限增长
-            if (RENDER_TASKS.size() >= MAX_RENDER_TASKS) {
-                RENDER_TASKS.poll();
+            if (RENDER_TASKS_N.get() >= MAX_RENDER_TASKS) {
+                if (RENDER_TASKS.poll() != null)
+                    RENDER_TASKS_N.decrementAndGet();
             }
             RENDER_TASKS.offer(r);
+            RENDER_TASKS_N.incrementAndGet();
         }
     }
 
     public static void drainRenderTasks() {
         Runnable r;
         while ((r = RENDER_TASKS.poll()) != null) {
+            if (RENDER_TASKS_N.decrementAndGet() < 0)   // 并发下可能多扣，兜一下归零
+                RENDER_TASKS_N.set(0);
             try {
                 r.run();
             } catch (Throwable t) {
@@ -524,11 +530,12 @@ public final class PatchCore {
             return false;
         }
         String r = reason.toLowerCase(java.util.Locale.ROOT);
+        // v1.3.3.2: 原来还认"已断开连接"，但服务器踢人/超时断线的中文提示也是这句，
+        // 命中就把排队中的重连撤销掉，等于自动重连大概率不触发。只认明确的"退回列表"语义。
         return r.contains("返回到服务器列表")
                 || r.contains("return to server list")
                 || r.contains("returntoserverlist")
-                || r.contains("disconnect.return")
-                || r.contains("已断开连接");
+                || r.contains("disconnect.return");
     }
 
     /** v1.2.3.4: 作废已排程的重连（还在 sleep 的线程醒来后直接返回） */

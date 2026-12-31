@@ -4,6 +4,7 @@ import com.twinproxypatchrenderer.GeoAdjust;
 import com.twinproxypatchrenderer.GeoHud;
 import com.twinproxypatchrenderer.GeoKeys;
 import com.twinproxypatchrenderer.GeoSnap;
+import com.twinproxypatchrenderer.modui.ModUiHud;
 import net.minecraft.class_329;
 import net.minecraft.class_332;
 import net.minecraft.class_9779;
@@ -22,5 +23,6 @@ public abstract class GeoHudMixin {
         GeoKeys.poll();
         GeoSnap.tick();
         GeoHud.draw(ctx);
+        ModUiHud.get().draw(ctx);
     }
 }

@@ -4,9 +4,11 @@
   "package": "com.twinproxypatchrenderer.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BlockModelShaperMixin",
     "GeoEntityDispatchMixin",
     "GeoHudMixin",
-    "PacketStatMixin"
+    "PacketStatMixin",
+    "UnknownPayloadWriteMixin"
   ],
   "injectors": {
     "defaultRequire": 0

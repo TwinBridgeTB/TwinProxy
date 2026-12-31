@@ -47,5 +47,8 @@ void RelayHandler_AttachToPipeline(JNIEnv* env, jobject ctx);
 
 bool RelayHandler_AttachToPipelineObject(JNIEnv* env, jobject pipeline);
 
+// B->A 的 MODUI 上行：在 B 的 pipeline 最前挂一个字节层 handler
+bool UplinkHandler_AttachToChannel(JNIEnv* env, jobject channel);
+
 void RelayFilter_MarkBypass(JNIEnv* env, jobject packet);
 bool RelayHandler_DetachAll(JNIEnv* env);

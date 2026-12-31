@@ -154,7 +154,7 @@ static const char* const kTexts[LT_COUNT] = {
     /* LT_DUMP_13       */ "[A-CLOSE] no target A connection cached; nothing to close",
     /* LT_DUMP_14       */ "[A-CLOSE] Connection.channel is null (not yet channelActive?)",
     /* LT_DUMP_15       */ "[A-CLOSE] A's netty channel to remote server closed directly",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.18 loaded (build %s %s)",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.24 loaded (build %s %s)",
     /* LT_BSERVER_10    */ "BServer: defining Java bindings (init/handler/refs)",
     /* LT_BSERVER_11    */ "BServer: bindings ready=%d",
     /* LT_BSERVER_12    */ "BServer: calling bindServer",
@@ -323,6 +323,13 @@ static const char* const kTexts[LT_COUNT] = {
 /* LT_MID_LOGIN_23  */ "position/raw future state=%d (-2=no mid -1=null 0=fail 1=ok 2=pending) tid=%d",
 /* LT_MID_LOGIN_24  */ "mid-login: handoff channel ch=%p global=%p",
 /* LT_MID_LOGIN_25  */ "b-server: stale clientChannel %p replaced by %p",
+/* LT_SNAPSHOT_43   */ "snapshot: [5e] PlayerInfoUpdate sent via AllocObject (%d entries)",
+/* LT_SNAPSHOT_44   */ "snapshot: [5e] PlayerInfoUpdate bypass failed: %s",
+/* LT_UPLINK_01     */ "modui uplink: captured %d bytes from B",
+/* LT_UPLINK_02     */ "Uplink: handler attached to B pipeline",
+/* LT_UPLINK_03     */ "Uplink: attach to B pipeline FAILED"
+/* LT_UPLINK_04     */ "modui uplink: forwarded %d bytes to S as-is",
+/* LT_UPLINK_05     */ "modui uplink: raw forward failed, resent via agent (%d bytes)",
 };
 
 // 中文文案表（v1.1.6.9）：与 kTexts 一一对应,索引相同、格式说明符顺序一致。
@@ -442,7 +449,7 @@ static const char* const kTextsZh[LT_COUNT] = {
     /* LT_DUMP_13       */ "[关闭A] 未缓存目标 A 连接，无需关闭",
     /* LT_DUMP_14       */ "[关闭A] Connection.channel 为空（尚未 channelActive？）",
     /* LT_DUMP_15       */ "[关闭A] 已直接关闭 A 通往远端服务器的 netty 通道",
-    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.18 已加载（构建 %s %s）",
+    /* LT_DLL_01        */ "TwinProxy DLL v1.3.1.24 已加载（构建 %s %s）",
     /* LT_BSERVER_10    */ "假服务器：正在定义 Java 绑定（init/handler/refs）",
     /* LT_BSERVER_11    */ "假服务器：绑定就绪=%d",
     /* LT_BSERVER_12    */ "假服务器：正在调用 bindServer",
@@ -611,6 +618,13 @@ static const char* const kTextsZh[LT_COUNT] = {
 /* LT_MID_LOGIN_23  */ "传送/原始：写包 future 状态=%d（-2=无方法 -1=无 future 0=失败 1=成功 2=排队）tid=%d",
 /* LT_MID_LOGIN_24  */ "登录中段：交接通道 ch=%p 全局=%p",
 /* LT_MID_LOGIN_25  */ "假服务器：旧占位通道 %p 已被新连接 %p 顶替",
+/* LT_SNAPSHOT_43   */ "快照：[5e] 已用 AllocObject 绕过网易构造发出 PlayerInfoUpdate（%d 条）",
+/* LT_SNAPSHOT_44   */ "快照：[5e] PlayerInfoUpdate 绕构造失败：%s",
+/* LT_UPLINK_01     */ "模组界面上行：截下 %d 字节",
+/* LT_UPLINK_02     */ "上行：处理器已挂到 B 的管道",
+/* LT_UPLINK_03     */ "上行：挂到 B 的管道失败"
+/* LT_UPLINK_04     */ "模组界面上行：原样转发 %d 字节到 S",
+/* LT_UPLINK_05     */ "模组界面上行：透明转发失败，改由 Agent 重发（%d 字节）",
 };
 
 #endif // TP_USE_ENCRYPTED_TEXTS

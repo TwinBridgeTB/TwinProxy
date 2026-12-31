@@ -74,6 +74,8 @@ public final class GeoHud {
             ctx.method_25303(f, "geo " + GeoStat.DRAWN.get() + " cube " + GeoStat.CUBES.get()
                     + " tex " + GeoStat.RELOAD.get() + " json " + GeoStat.GEO_RELOAD.get(), x + 5, ty, DIM);
             ty += 11;
+            ctx.method_25303(f, com.twinproxypatchrenderer.blockgeo.BlockGeoSwap.stat(), x + 5, ty, DIM);
+            ty += 11;
             ctx.method_25303(f, GeoKeys.texName() + "  cmp " + (GeoKeys.contrast ? "1" : "0")
                     + "  anim " + (GeoAnim.paused() ? "hold" : n(GeoAnim.speed()) + "x")
                     + "  " + n(GeoAnim.phase()) + "s", x + 5, ty, DBG);

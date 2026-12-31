@@ -83,6 +83,7 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
     -d $out `
     "$root\Src\Common\com\twinproxypatch\PatchLog.java" `
     "$root\Src\Common\com\twinproxypatch\GeoEntityMap.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\AEntityTypes.java" `
     "$root\Src\Common\com\twinproxypatch\RayProbe.java" `
     "$root\Src\Common\com\twinproxypatch\LogTexts.java" `
     "$root\Src\Common\com\twinproxypatch\PatchConfig.java" `
@@ -99,7 +100,6 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
     "$root\Src\Patch\com\twinproxypatch\mixin\ClientConfigurationPacketListenerImplMixin.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\IdMapFallbackMixin.java" `
     "$root\Src\Common\com\twinproxypatch\handler\IdRewriteHandler.java" `
-    "$root\Src\Agent\com\twinproxypatch\agent\Transformed.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\DisconnectedScreenMixin.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\MinecraftMixin.java" `
     "$root\Src\Patch\com\twinproxypatch\mixin\PacketDecoderMixin.java" `
@@ -120,8 +120,10 @@ $javaText = [System.Text.RegularExpressions.Regex]::Replace(
     "$root\Src\Patch\com\twinproxypatch\mixin\ViaItemMappingMixin.java" `
     "$root\Src\Common\com\twinproxypatch\patch\ChunkIdRemap.java" `
     "$root\Src\Common\com\twinproxypatch\patch\DataTranslator.java" `
+    "$root\Src\Common\com\twinproxypatch\patch\GeoBridge.java" `
     "$root\Src\Common\com\twinproxypatch\patch\EcMapSink.java" `
-    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java"
+    "$root\Src\Common\com\twinproxypatch\patch\PacketSink.java" `
+    "$root\Src\Agent\com\twinproxypatch\agent\Hook.java"
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
 # ── 字符串加密（ASM 字节码级：LDC string → StringDecrypt.decrypt(idx)） ──

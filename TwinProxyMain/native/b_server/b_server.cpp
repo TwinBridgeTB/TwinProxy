@@ -949,8 +949,30 @@ void JNICALL Native_ServerInit_initChannel(JNIEnv* env, jobject, jobject ch) {
     }
 }
 
-void JNICALL Native_BSide_channelActive(JNIEnv*, jobject, jobject) {
+void JNICALL Native_BSide_channelActive(JNIEnv* env, jobject, jobject ctx) {
     LogText(logtext::LT_BSERVER_22);
+    // v1.3.5.4: B 一连上就把上行字节 handler 挂到 pipeline 最前，
+    // 赶在 A 的 decoder 之前，否则 MODUI 点击的负载在解包时就被吞掉了
+    try {
+        if (!ctx)
+            return;
+        jobject ch = env->CallObjectMethod(ctx, server.refs.contextChannelMid);
+        if (ch && !env->ExceptionCheck()) {
+            UplinkHandler_AttachToChannel(env, ch);
+            env->DeleteLocalRef(ch);
+        } else {
+            LogAndClearException(env, JniS(kJ_0378));
+            if (ch)
+                env->DeleteLocalRef(ch);
+        }
+    } catch (const std::exception& e) {
+        LogText(logtext::LT_UPLINK_03);
+        LogAndClearException(env, JniS(kJ_0378));
+        (void) e;
+    } catch (...) {
+        LogText(logtext::LT_UPLINK_03);
+        LogAndClearException(env, JniS(kJ_0378));
+    }
 }
 
 void JNICALL Native_BSide_channelInactive(JNIEnv* env, jobject, jobject ctx) {

@@ -77,12 +77,17 @@ if (-not $ModVersion) {
 
 # v1.2.9.0: 版本号只留一处——写回 TwinProxyMod\version.txt，
 # 三个 build-*.ps1 不带 -Version 时都读它，避免默认值和实际版本各走各的
+# -SkipJar 时不动 jar 版本线：EXE/DLL 和 jar 是两条独立版本线，写错会把 jar 构建串号
 $verFile = Join-Path $proj "TwinProxyMod\version.txt"
-try {
-    [System.IO.File]::WriteAllText($verFile, ($ModVersion + "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-    Write-Host "==> 已写 version.txt: $ModVersion"
-} catch {
-    Write-Warning "version.txt 写入失败: $_"
+if (-not $SkipJar) {
+    try {
+        [System.IO.File]::WriteAllText($verFile, ($ModVersion + "`r`n"), (New-Object System.Text.UTF8Encoding $true))
+        Write-Host "==> 已写 version.txt: $ModVersion"
+    } catch {
+        Write-Warning "version.txt 写入失败: $_"
+    }
+} else {
+    Write-Host "==> -SkipJar：跳过 version.txt（保留 $((Get-Content -LiteralPath $verFile -ErrorAction SilentlyContinue).Trim())）"
 }
 
 # ---------- 2. 版本号写入四处源码 ----------
@@ -109,12 +114,18 @@ $jVerFiles = @(
     @{ f = Join-Path $proj "TwinProxyMod\Src\Patch\fabric.mod.json";                                            p = '("version"\s*:\s*")[^"]+(")' }
 )
 foreach ($jv in $jVerFiles) {
-    if (-not (Test-Path -LiteralPath $jv.f)) { Write-Warning "缺文件: $($jv.f)"; continue }
-    $jc = [System.IO.File]::ReadAllText($jv.f, [System.Text.Encoding]::UTF8)
-    $jn = [regex]::Replace($jc, $jv.p, ('${1}' + $ModVersion + '${2}'), 1)
-    if ($jn -ne $jc) { [System.IO.File]::WriteAllText($jv.f, $jn, (New-Object System.Text.UTF8Encoding $false)) }
+    if (-not $SkipJar) {
+        if (-not (Test-Path -LiteralPath $jv.f)) { Write-Warning "缺文件: $($jv.f)"; continue }
+        $jc = [System.IO.File]::ReadAllText($jv.f, [System.Text.Encoding]::UTF8)
+        $jn = [regex]::Replace($jc, $jv.p, ('${1}' + $ModVersion + '${2}'), 1)
+        if ($jn -ne $jc) { [System.IO.File]::WriteAllText($jv.f, $jn, (New-Object System.Text.UTF8Encoding $false)) }
+    }
 }
-Write-Host "==> 版本已同步: Java/fabric.mod v$ModVersion"
+if ($SkipJar) {
+    Write-Host "==> -SkipJar：跳过 Java/fabric.mod 版本同步（jar 线保持 1.3.5.x）"
+} else {
+    Write-Host "==> 版本已同步: Java/fabric.mod v$ModVersion"
+}
 # v1.1.0.2: DLL 端面板 web_panel.cpp 已移除（EXE 端独占 60215），无版本同步
 # v1.1.6.6: EXE 内嵌 Web 面板已不显示版本号（避免每次构建后成旧提示），无版本同步
 # v1.1.0.1: C# 独立控制面板（TwinProxyWeb）已弃用，不再同步版本（EXE 内嵌面板 web_panel_exe.cpp 已取代）
@@ -277,12 +288,21 @@ Write-Host "==> [4b/5] UPX 特征消除..."
 if ($LASTEXITCODE -ne 0) { throw "UPX 特征消除失败" }
 
 # ---------- 7. PE 时间戳随机化 ----------
+# 原来 Position 写死 8，那是 DOS 头里的字段，TimeDateStamp 实际在 PE 头 e_lfanew + 8，
+# 所以这步以前一直空转。随机值限定 2019-2025，避免"未来日期"这种更可疑的特征。
 $fs = [System.IO.File]::Open($exe, 'Open', 'ReadWrite')
-$ts = New-Object byte[] 4
-$rng.GetBytes($ts)
-$fs.Position = 8
-$fs.Write($ts, 0, 4)
+$peHdr = New-Object byte[] 96
+[void]$fs.Read($peHdr, 0, 96)
+$peOff = [BitConverter]::ToInt32($peHdr, 0x3C)
+$lo = [DateTimeOffset]::new(2019, 1, 1, 0, 0, 0, [TimeSpan]::Zero).ToUnixTimeSeconds()
+$hi = [DateTimeOffset]::new(2025, 12, 31, 23, 59, 59, [TimeSpan]::Zero).ToUnixTimeSeconds()
+$r = New-Object byte[] 4
+$rng.GetBytes($r)
+$tsVal = [uint32]($lo + ([uint64][BitConverter]::ToUInt32($r, 0) % [uint64]($hi - $lo)))
+$fs.Position = $peOff + 8
+$fs.Write([BitConverter]::GetBytes($tsVal), 0, 4)
 $fs.Close()
+Write-Host "==> PE 时间戳已随机化: $([DateTimeOffset]::FromUnixTimeSeconds([long]$tsVal).ToString('yyyy-MM-dd HH:mm:ss'))"
 
 # ---------- 8. Agent jar（JavaAgent 版，ProGuard + ASM 字符串加密） ----------
 if (-not $SkipJar) {

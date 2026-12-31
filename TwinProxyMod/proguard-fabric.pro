@@ -48,12 +48,21 @@
 #    Keep class names + all members of the policy package (7 classes, negligible obfuscation cost).
 -keep class com.twinproxypatch.policy.** { *; }
 
-# 5) Agent 注入桥接类（v1.0.8.6 崩溃修复）:
+# 5) Agent 注入桥接类（v1.3.2.6）:
 #    AgentTransformer 向 MC 类注入的是硬编码字节码（类名/方法名是 ASM 字符串常量，
-#    ProGuard 不改写字符串内容）。若 Transformed 被改名/改方法名，MC 类运行时由
-#    KnotClassLoader 解析注入点会 NoClassDefFoundError（"hasn't been exposed to the game"）。
-#    必须保持类名 + 全部静态方法名原样。
--keep class com.twinproxypatch.agent.Transformed { *; }
+#    ProGuard 不改写字符串内容）。注入点现在直接是 Hook 的静态方法，
+#    Hook 必须编进 mod jar（Knot 只看得到 mod jar 和游戏自身的类），
+#    类名 + 7 个静态方法签名必须原样，否则 MC 侧链接报
+#    "hasn't been exposed to the game" / NoClassDefFoundError。
+-keep class com.twinproxypatch.agent.Hook {
+    public static void onTick(java.lang.Object);
+    public static void onPipeline(java.lang.Object, java.lang.Object);
+    public static java.lang.Object decode(java.lang.Object, java.lang.Object);
+    public static void decodeOuter(java.lang.Object, java.lang.Object, java.lang.Object, java.lang.Object);
+    public static void handleRegistryData(java.lang.Object, java.lang.Object);
+    public static void handleUpdateTags(java.lang.Object, java.lang.Object);
+    public static void onDisconnectedInit(java.lang.Object);
+}
 
 # 6) 热重载策略层（v1.0.8.6）:
 #    - PatchStrategy 接口：外部插件 jar 独立编译 implements 本接口，类名+方法签名必须原样，
@@ -75,3 +84,7 @@
 -keep class com.twinproxypatch.EncLoader { *; }
 -keep class com.twinproxypatch.TranslationC { public static *; }
 -keep class com.twinproxypatch.policy.McMapperC { *; }
+#    StringDecrypt 的调用点是被加密进 tpx/*.bin 的旧名字节码（ProGuard 之前生成），
+#    ProGuard 一改名两边就对不上，运行期 ClassNotFoundException → 收踢人包必崩。
+-keep class com.twinproxypatch.StringDecrypt { *; }
+-keepclassmembers class com.twinproxypatch.StringDecrypt { *; }

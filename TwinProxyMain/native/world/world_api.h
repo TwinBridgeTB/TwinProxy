@@ -120,6 +120,57 @@ public:
         check();
         return result;
     }
+    // v1.3.1.19: 跳过构造函数分配对象（JNI 版 Unsafe.allocateInstance，不碰 sun.misc）。
+    // 实例字段全是默认值（null/0），由调用方反射填。用于绕开网易魔改的会卡死的 ctor。
+    jobject alloc(const char* owner) {
+        return required(env->AllocObject(type(owner)));
+    }
+    // v1.3.1.19: 按字段描述符找实例字段，避开 named/SRG/obf 三种命名差异。
+    // 遍历 getDeclaredFields() 逐个试 GetFieldID，命中描述符即返回，结果缓存。
+    jfieldID fieldByType(const char* owner, const char* fieldDesc) {
+        std::string key = std::string(owner) + "#" + fieldDesc;
+        auto it = fieldsByType_.find(key);
+        if (it != fieldsByType_.end()) return it->second;
+        jclass cls = type(owner);
+        jclass classCls = env->GetObjectClass(cls);
+        jmethodID getFields = env->GetMethodID(classCls, "getDeclaredFields", "()[Ljava/lang/reflect/Field;");
+        env->DeleteLocalRef(classCls);
+        if (!getFields) {
+            env->ExceptionClear();
+            throw std::runtime_error(std::string("Snapshot no getDeclaredFields: ") + owner);
+        }
+        jobject arr = env->CallObjectMethod(cls, getFields);
+        check();
+        jfieldID found = nullptr;
+        jsize n = env->GetArrayLength(static_cast<jarray>(arr));
+        for (jsize i = 0; i < n && !found; ++i) {
+            jobject f = env->GetObjectArrayElement(static_cast<jobjectArray>(arr), i);
+            jclass fCls = env->GetObjectClass(f);
+            jmethodID getName = env->GetMethodID(fCls, "getName", "()Ljava/lang/String;");
+            jstring nm = getName ? static_cast<jstring>(env->CallObjectMethod(f, getName)) : nullptr;
+            env->DeleteLocalRef(fCls);
+            if (nm) {
+                const char* cn = env->GetStringUTFChars(nm, nullptr);
+                if (cn) {
+                    jfieldID id = env->GetFieldID(cls, cn, fieldDesc);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    if (id) found = id;
+                    env->ReleaseStringUTFChars(nm, cn);
+                }
+                env->DeleteLocalRef(nm);
+            }
+            env->DeleteLocalRef(f);
+        }
+        env->DeleteLocalRef(arr);
+        if (!found) throw std::runtime_error(std::string("Snapshot field by type missing: ") + owner + " " + fieldDesc);
+        fieldsByType_.emplace(key, found);
+        return found;
+    }
+    void setObject(jobject target, jfieldID id, jobject value) {
+        required(target);
+        env->SetObjectField(target, id, value);
+        check();
+    }
 #define SNAPSHOT_SCALAR(NAME, TYPE, JNI_CALL) \
     template<class... Args> TYPE NAME(jobject target, const char* owner, const char* name, \
                                      const char* mapped, const char* desc, Args... args) { \
@@ -140,6 +191,7 @@ private:
     jobject loader_;
     std::unordered_map<std::string, jclass> classes_;
     std::unordered_map<std::string, jmethodID> methods_;
+    std::unordered_map<std::string, jfieldID> fieldsByType_;
 };
 
 class SnapshotLocalFrame {

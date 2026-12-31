@@ -27,7 +27,8 @@ public final class TwinPatchAgent {
         "net.minecraft.class_2543",
         "net.minecraft.class_8674",
         "net.minecraft.class_419",
-        "net.minecraft.class_310"
+        "net.minecraft.class_310",
+        "net.minecraft.class_8711"
     };
 
     private static volatile boolean installed = false;
@@ -40,8 +41,38 @@ public final class TwinPatchAgent {
         return injectTime == 0 ? 0 : System.currentTimeMillis() - injectTime;
     }
 
+    /** Patch 是核心前置，缺它就明确报错，不要静默失效 */
+    private static boolean patchPresent() {
+        try {
+            Class.forName("com.twinproxypatch.TwinProxyPatch", false,
+                    TwinPatchAgent.class.getClassLoader());
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void checkPatchAsync() {
+        Thread t = new Thread(() -> {
+            for (int i = 0; i < 40; i++) {
+                if (patchPresent())
+                    return;
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            System.err.println("[TwinProxyAgent] 缺少前置依赖: TwinProxyPatch 未加载，协议与渲染都不会生效");
+            System.out.println("[TwinProxyAgent] 缺少前置依赖: TwinProxyPatch 未加载，协议与渲染都不会生效");
+        }, "TwinProxyAgent-Precheck");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static void premain(String args, Instrumentation inst) {
         warm();
+        checkPatchAsync();
         try {
             if (!installed) {
                 // v1.0.8.1: 必须 canRetransform=true,否则同一 JVM 后续 agentmain 调
@@ -79,6 +110,12 @@ public final class TwinPatchAgent {
 
     public static void agentmain(String args, Instrumentation inst) {
         warm();
+        if (!patchPresent()) {
+            String m = "[TwinProxyAgent] 缺少前置依赖: TwinProxyPatch 未加载，拒绝注入";
+            System.err.println(m);
+            System.out.println(m);
+            return;
+        }
         try {
             if (!installed) {
                 inst.addTransformer(new AgentTransformer(), true);
@@ -171,7 +208,7 @@ public final class TwinPatchAgent {
 
     private static void warm() {
         try {
-            Class.forName("com.twinproxypatch.StringDecrypt", true, TwinPatchAgent.class.getClassLoader());
+            Class.forName("com.twinproxypatch.agent.TpxA", true, TwinPatchAgent.class.getClassLoader());
         } catch (Throwable t) {
             // 预加载失败不致命,字符串解密类会在首次使用时懒加载
             System.out.println("[TwinProxyAgent] warm failed: " + t);
@@ -182,7 +219,7 @@ public final class TwinPatchAgent {
 // ==================== [merged] AgentTransformer.java ====================
 final class AgentTransformer implements ClassFileTransformer {
 
-    private static final String T = "com/twinproxypatch/agent/Transformed";
+    private static final String T = "com/twinproxypatch/agent/Hook";
     private static final String O = "Ljava/lang/Object;";
 
     // v1.4.1: transform 统计（供 agentmain 结束与诊断输出）
@@ -234,6 +271,11 @@ final class AgentTransformer implements ClassFileTransformer {
                 if (out != null) TRANSFORM_COUNT.incrementAndGet();
                 return out;
             }
+            if (McMapper.matches(className, "discarded_payload")) {
+                byte[] out = editDiscardedPayload(bytes, loader);
+                if (out != null) TRANSFORM_COUNT.incrementAndGet();
+                return out;
+            }
             if (McMapper.matches(className, "disconnect_screen")) {
                 byte[] out = editDisconnect(bytes, loader);
                 if (out != null) TRANSFORM_COUNT.incrementAndGet();
@@ -242,7 +284,14 @@ final class AgentTransformer implements ClassFileTransformer {
             if (McMapper.matches(className, "minecraft")) {
                 // v1.0.8.5: Minecraft 主类加载=MC 类库可用，此刻才打开 premain 标记的 GUI
                 //（premain 阶段打开会 NoClassDefFoundError: class_2561）
-                com.twinproxypatch.PatchGui.openIfPending();
+                // v1.3.2.6: agent 侧的 PatchGui 拿不到 Knot 里的 MC 类，这里抛出来会
+                // 连带跳过 editMinecraft，onTick 就永远注不进主循环（表现为 Hook 全静默）。
+                // GUI 打开失败不能影响注入，单独兜住。
+                try {
+                    com.twinproxypatch.PatchGui.openIfPending();
+                } catch (Throwable t) {
+                    System.out.println("[TwinProxyAgent] PatchGui.openIfPending failed: " + t);
+                }
                 byte[] out = editMinecraft(bytes, loader);
                 if (out != null) TRANSFORM_COUNT.incrementAndGet();
                 return out;
@@ -423,6 +472,72 @@ final class AgentTransformer implements ClassFileTransformer {
             }
         }
         return run(cn, bytes, loader);
+    }
+
+    /**
+     * EC ModUI 上行：把「未知通道 payload」的静态 write 改成从 ModUiUplink 队列取字节写出去。
+     * 原方法体本来就是空的，所以整段替换。刻意写成分支都没有的直线：
+     * 取不到字节就写空数组（等于 0 字节），这样净零栈、原 StackMapTable 继续有效，
+     * 不用 COMPUTE_FRAMES（这条路在 v1.1.2.7 已经踩过坑）。
+     */
+    private static byte[] editDiscardedPayload(byte[] bytes, ClassLoader loader) {
+        ClassNode cn = read(bytes);
+        String owner = cn.name;
+        String wantName = McMapper.get("method_payload_write");
+        MethodNode target = null;
+        for (MethodNode mn : cn.methods) {
+            if ((mn.access & Opcodes.ACC_STATIC) == 0) continue;
+            if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) continue;
+            if (target == null && mn.name.equals(wantName)) {
+                target = mn;
+                continue;
+            }
+            if (target == null && isPayloadWriteShell(mn, owner)) target = mn;
+        }
+        if (target == null) return null;
+        if (patched(target, "pollOrEmpty")) return null;
+
+        String bufType = "net/minecraft/class_2540";
+        InsnList list = new InsnList();
+        // byte[] d = ModUiUplink.pollOrEmpty(payload.id().toString());
+        list.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        list.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, owner,
+                McMapper.get("method_payload_id"), "()Lnet/minecraft/class_2960;", false));
+        list.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "net/minecraft/class_2960",
+                "toString", "()Ljava/lang/String;", false));
+        list.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                "com/twinproxypatch/agent/ModUiUplink", "pollOrEmpty", "(Ljava/lang/String;)[B", false));
+        list.add(new VarInsnNode(Opcodes.ASTORE, 2));
+        // buf.writeBytes(d);
+        list.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        list.add(new VarInsnNode(Opcodes.ALOAD, 2));
+        list.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, bufType,
+                McMapper.get("method_write_bytes"), "([B)Lnet/minecraft/class_2540;", false));
+        list.add(new InsnNode(Opcodes.POP));
+        list.add(new InsnNode(Opcodes.RETURN));
+
+        target.instructions = list;
+        if (target.tryCatchBlocks != null) target.tryCatchBlocks.clear();
+        if (target.localVariables != null) target.localVariables.clear();
+        if (target.visibleLocalVariableAnnotations != null) target.visibleLocalVariableAnnotations.clear();
+        if (target.invisibleLocalVariableAnnotations != null) target.invisibleLocalVariableAnnotations.clear();
+        if (target.visibleTypeAnnotations != null) target.visibleTypeAnnotations.clear();
+        if (target.invisibleTypeAnnotations != null) target.invisibleTypeAnnotations.clear();
+        return run(cn, bytes, loader);
+    }
+
+    /** 兜底识别：static、方法体只剩一条 RETURN、且第一个参数就是 payload 自己 */
+    private static boolean isPayloadWriteShell(MethodNode mn, String owner) {
+        if (mn.desc == null) return false;
+        if (!mn.desc.startsWith("(L" + owner + ";")) return false;
+        if (!mn.desc.endsWith(")V")) return false;
+        InsnList il = mn.instructions;
+        if (il == null || il.size() == 0) return true;
+        for (AbstractInsnNode n = il.getFirst(); n != null; n = n.getNext()) {
+            int op = n.getOpcode();
+            if (op >= 0 && op != Opcodes.RETURN) return false;
+        }
+        return true;
     }
 
     /* 上行 A→B 包 ID 改写（落点：codec 的 encode = method_56426）。 */

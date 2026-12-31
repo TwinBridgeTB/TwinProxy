@@ -1,5 +1,6 @@
 ﻿native/logging/log_texts.cpp
 native/netty/relay_handler.cpp
+native/netty/uplink_handler.cpp
 native/rule_engine/policy_rules.cpp
 native/bootstrap/bootstrap.cpp
 native/obfuscate/obfuscate.cpp

@@ -20,7 +20,16 @@ public final class Transformed {
     // 因此一次性注入 jar 内全部业务类（含内部类），保证 Knot 侧链接全命中。
     // 下面是 agent jar 内 com.twinproxypatch 全部业务类（不含 agent/ 实现类）。
     private static final String[] DEFINE_LIST = {
-        "com.twinproxypatch.StringDecrypt",
+        // v1.3.2.5: 解密类必须用 agent 私有名。
+        //   原先是 com.twinproxypatch.StringDecrypt，与 Patch/Renderer 两个 jar 同名，
+        //   但三方表内容不同；先入场的 Patch 那份先被加载，agent 侧按自己的 index
+        //   查别人的表，off 累加错位 → Index 189 out of bounds for length 189。
+        "com.twinproxypatch.agent.TpxA",
+        // v1.3.5.5: ModUiUplink 也要登记。Hook 会直接调它的 isNativeForward/noteSwallowed，
+        // D 那边也用 mcLoader 去 LoadClass 它。原先靠 Knot 委派到 system classpath 才拿到，
+        // 一旦注入方式变化（agent jar 不在 system classpath）就是 NoClassDefFoundError，
+        // 表现是上行拦截静默失效。这里显式 define 一份，两边必然是同一个副本、static 共享。
+        "com.twinproxypatch.agent.ModUiUplink",
         "com.twinproxypatch.PatchLog",
         "com.twinproxypatch.PatchConfig",
         "com.twinproxypatch.PatchConfig$ChineseConfig",

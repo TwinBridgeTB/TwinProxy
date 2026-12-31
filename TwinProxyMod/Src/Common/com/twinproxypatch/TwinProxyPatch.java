@@ -4,7 +4,7 @@ package com.twinproxypatch;
 public final class TwinProxyPatch implements net.fabricmc.api.ClientModInitializer {
 
     // 兜底版本号；实际由构建脚本（build-agent.ps1 / build-fabric.ps1 按 -Version 写入）替换。
-    public static final String VERSION = "1.3.1.18";
+    public static final String VERSION = "1.3.5.7";
 
     // v1.0.8.1: 必须 public,Fabric Loader 0.20.0 反射 newInstance 时拒绝 private 构造器
     //（0.19.5 会 setAccessible，0.20.0 不再放行），否则游戏启动即崩
@@ -97,45 +97,43 @@ public final class TwinProxyPatch implements net.fabricmc.api.ClientModInitializ
             PatchLog.info("【渲染层】RenderType=" + rtCls.getName()
                     + "  putBlock=" + (put == null ? "无" : put.getDeclaringClass().getName()));
 
-            java.util.List<java.lang.reflect.Method> cands = new java.util.ArrayList<java.lang.reflect.Method>();
-            java.lang.reflect.Method prefer = null;
-            for (java.lang.reflect.Method m : rtCls.getMethods()) {
-                if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                        && m.getParameterCount() == 0
-                        && rtCls.isAssignableFrom(m.getReturnType())) {
-                    cands.add(m);
-                    if ("method_23584".equals(m.getName())) {
-                        prefer = m;
+            // v1.3.2.4: 1.21.9 起 class_11515 变成枚举（SOLID/CUTOUT/TRANSLUCENT/TRIPWIRE），
+            // 没有静态工厂，按常量名取。枚举 name 是字符串字面量，混淆改不掉。
+            Object cutout = null;
+            Object translucent = null;
+            if (rtCls.isEnum()) {
+                for (Object o : rtCls.getEnumConstants()) {
+                    String n = ((Enum<?>) o).name();
+                    if ("CUTOUT".equals(n)) {
+                        cutout = o;
+                    } else if ("TRANSLUCENT".equals(n)) {
+                        translucent = o;
                     }
                 }
             }
-            PatchLog.info("【渲染层】静态工厂候选 " + cands.size() + " 个，method_23584="
-                    + (prefer == null ? "无" : "有"));
-
-            Object layer = null;
-            String used = null;
-            if (prefer != null) {
-                try {
-                    layer = prefer.invoke(null);
-                    used = prefer.getName();
-                } catch (Throwable ignored) {
+            if (cutout == null && translucent == null) {
+                // 老版本兜底：按静态无参工厂找
+                java.util.List<java.lang.reflect.Method> cands = new java.util.ArrayList<java.lang.reflect.Method>();
+                for (java.lang.reflect.Method m : rtCls.getMethods()) {
+                    if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                            && m.getParameterCount() == 0
+                            && rtCls.isAssignableFrom(m.getReturnType())) {
+                        cands.add(m);
+                    }
                 }
-            }
-            if (layer == null) {
                 for (java.lang.reflect.Method m : cands) {
                     try {
                         Object o = m.invoke(null);
                         if (o != null) {
-                            layer = o;
-                            used = m.getName();
+                            cutout = o;
                             break;
                         }
                     } catch (Throwable ignored) {
                     }
                 }
             }
-            if (layer == null) {
-                PatchLog.warn("【渲染层】所有工厂都返回 null，放弃");
+            if (cutout == null) {
+                PatchLog.warn("【渲染层】取不到 CUTOUT，放弃");
                 return;
             }
             if (put == null) {
@@ -147,18 +145,41 @@ public final class TwinProxyPatch implements net.fabricmc.api.ClientModInitializ
                 PatchLog.warn("【渲染层】putBlock 非静态且取不到 INSTANCE，放弃");
                 return;
             }
+            // 这 12 个模型 render_type 是 translucent（火把/蜡烛/吊灯/试剂架）
+            java.util.Set<String> transNames = new java.util.HashSet<String>(java.util.Arrays.asList(
+                    "easecation:lab_alarm_lamp",
+                    "easecation:lab_reagent_shelf_east",
+                    "easecation:lab_reagent_shelf_north",
+                    "easecation:lab_reagent_shelf_south",
+                    "easecation:lab_reagent_shelf_west",
+                    "ec:dungeon_candle",
+                    "ec:dungeon_candlestick",
+                    "ec:dungeon_chandelier",
+                    "ec:dungeon_lantern",
+                    "ec:dungeon_torch",
+                    "ec:golden_wall_mounted_torch",
+                    "ec:iron_wall_mounted_torch"));
+            if (translucent == null)
+                transNames = java.util.Collections.emptySet();
+
             int ok = 0;
+            int trans = 0;
             String lastErr = "";
-            for (Object b : list) {
+            java.util.Map<String, Object> named = com.twinproxypatch.patch.BlockRegistrar.blocksByName();
+            for (java.util.Map.Entry<String, Object> e : named.entrySet()) {
+                Object layer = transNames.contains(e.getKey()) ? translucent : cutout;
                 try {
-                    put.invoke(inst, b, layer);
+                    put.invoke(inst, e.getValue(), layer);
                     ok++;
+                    if (layer == translucent)
+                        trans++;
                 } catch (Throwable t) {
                     lastErr = String.valueOf(t);
                 }
             }
-            PatchLog.info("【渲染层】已为 " + ok + "/" + list.size() + " 个自定义方块设置镂空渲染（" + used + "）"
-                    + (ok < list.size() ? " 最后错误=" + lastErr : ""));
+            PatchLog.info("【渲染层】已为 " + ok + "/" + named.size() + " 个自定义方块设置渲染层（镂空 "
+                    + (ok - trans) + " 透明 " + trans + "）"
+                    + (ok < named.size() ? " 最后错误=" + lastErr : ""));
         } catch (Throwable t) {
             PatchLog.warn("【渲染层】注册失败: " + t);
         }

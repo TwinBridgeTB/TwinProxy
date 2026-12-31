@@ -247,7 +247,24 @@ void captureNow(JNIEnv* env, Job& job) {
         ++okPlayers;
     }, 300);
     LogText(logtext::LT_SNAPSHOT_24, okPlayers, (int)listedSize);
-    // v1.0.0.8: 网易端 1.21.8 的 ClientboundPlayerInfoUpdatePacket 构造函数会
+    // v1.3.1.19: 网易 1.21.8 的 ClientboundPlayerInfoUpdatePacket 构造函数会卡死 A 的 Render 线程，
+    // 导致自 v1.0.0.8 起这个包一直被 SKIPPED，B 端 playerInfoMap 里从来没有过 A 端玩家/NPC 的档案，
+    // 后续 handleAddPlayer 查不到 PlayerInfo 直接 return → NPC/其他玩家不显示。
+    // 这里用 AllocObject 跳过 ctor（JNI 版 Unsafe.allocateInstance），再反射填 actions/entries 两个字段；
+    // write() 只读这两个字段，不依赖构造函数做的任何初始化。
+    if (okPlayers > 0) {
+        try {
+            const char* pktType = PACKET("ClientboundPlayerInfoUpdatePacket");
+            jobject pkt = j.alloc(pktType);
+            j.setObject(pkt, j.fieldByType(pktType, "Ljava/util/EnumSet;"), actions);
+            j.setObject(pkt, j.fieldByType(pktType, "Ljava/util/List;"), entries);
+            add(pkt);   // 内部 NewGlobalRef 并入队，随后释放局部引用
+            LogText(logtext::LT_SNAPSHOT_43, okPlayers);
+        } catch (const std::exception& e) {
+            LogText(logtext::LT_SNAPSHOT_44, e.what());
+            LogAndClearException(env, JniS(kJ_0463));
+        }
+    }
     env->DeleteLocalRef(actions);
     env->DeleteLocalRef(entries);
     LogText(logtext::LT_SNAPSHOT_25);
@@ -1120,8 +1137,8 @@ bool WritePositionPacketRaw(JNIEnv* env, jobject channel, jdouble x, jdouble y, 
     int st = -1;
     if (future) {
         jclass fc = env->GetObjectClass(future);
-        jmethodID isDoneM = fc ? env->GetMethodID(fc, "isDone", "()Z") : nullptr;
-        jmethodID isSuccM = fc ? env->GetMethodID(fc, "isSuccess", "()Z") : nullptr;
+        jmethodID isDoneM = fc ? env->GetMethodID(fc, JniS(kJ_0365), JniS(kJ_0089)) : nullptr;
+        jmethodID isSuccM = fc ? env->GetMethodID(fc, JniS(kJ_0137), JniS(kJ_0089)) : nullptr;
         if (env->ExceptionCheck()) env->ExceptionClear();
         if (!isDoneM || !isSuccM) {
             st = -2;

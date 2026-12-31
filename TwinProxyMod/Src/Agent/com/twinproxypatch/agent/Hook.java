@@ -287,6 +287,75 @@ public final class Hook {
         }
     }
 
+    private static final String CH_UPLINK = "moduiclient:data";
+
+    // B 端 -> A 的 modui 上行：只认通道名，不认包 ID（B 的 ID 表与 A 不同）。
+    // 结构就是 varint ID + varint 通道名长度 + 通道名 + 剩余字节，全程 getByte 不动读指针。
+    static byte[] parseUplink(ByteBuf buf) {
+        try {
+            int start = buf.readerIndex();
+            int end = buf.writerIndex();
+            int i = start;
+            int b;
+            int shift = 0;
+            while (true) {
+                if (i >= end || shift > 35) return null;
+                b = buf.getByte(i++) & 0xFF;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+            }
+            int len = 0;
+            shift = 0;
+            while (true) {
+                if (i >= end || shift > 21) return null;
+                b = buf.getByte(i++) & 0xFF;
+                len |= (b & 0x7F) << shift;
+                shift += 7;
+                if ((b & 0x80) == 0) break;
+            }
+            if (len <= 0 || len > 64 || i + len > end) return null;
+            StringBuilder sb = new StringBuilder(len);
+            for (int k = 0; k < len; k++) sb.append((char) (buf.getByte(i + k) & 0xFF));
+            if (!CH_UPLINK.equals(sb.toString())) return null;
+            i += len;
+            byte[] data = new byte[end - i];
+            buf.getBytes(i, data);
+            return data;
+        } catch (Throwable t) {
+            PatchLog.warn("modui uplink parse failed: " + t);
+            return null;
+        }
+    }
+
+    // A<->S 那条 channel 上 D 挂了 proxy_relay_*，用它把真服务器来的下行包排除掉；
+    // B 的 channel 没这个 handler，只有 B 的上行才会被截。判不出来就当服务器通道，宁可放过不误吞。
+    private static boolean isServerChannel(Object ctxObj) {
+        try {
+            io.netty.channel.ChannelHandlerContext ctx = (io.netty.channel.ChannelHandlerContext) ctxObj;
+            for (String n : ctx.pipeline().names()) {
+                if (n != null && n.startsWith("proxy_relay_")) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private static boolean tryCaptureUplink(Object ctxObj, ByteBuf buf) {
+        if (isServerChannel(ctxObj)) return false;
+        byte[] data = parseUplink(buf);
+        if (data == null) return false;
+        // D 在字节层已经把原始负载甩给 S 了，这里只管吞，别再发一份，否则 S 收两份
+        if (ModUiUplink.isNativeForward()) {
+            ModUiUplink.noteSwallowed();
+            PatchLog.info("modui uplink: D 已转发，jar 只吞 " + data.length + " 字节");
+            return true;
+        }
+        ModUiUplink.send(data);
+        PatchLog.info("modui uplink: 截下 " + data.length + " 字节 -> moduiclient:data");
+        return true;
+    }
+
     public static void decodeOuter(Object self, Object ctxObj, Object bufObj, Object outObj) throws Exception {
         initOnce();
         ByteBuf buf = (ByteBuf) bufObj;
@@ -299,6 +368,13 @@ public final class Hook {
                 // 预期：包可能不完整/非标准起始，预测 ID 失败属正常，由下方正式 decode 决定处置
             }
             buf.readerIndex(save);
+            // v1.3.5.3: B 端 modui 点击从私有通道 twinproxy:modui 上来，
+            // 在字节层截下换官方通道真发进 S，不下发也不进管道
+            if (tryCaptureUplink(ctxObj, buf)) {
+                buf.skipBytes(buf.readableBytes());
+                PatchCore.onPacketDropped();
+                return;
+            }
             net.minecraft.class_2596 packet;
             try {
                 Field f = self.getClass().getDeclaredField(McMapper.get("field_packet_table"));
@@ -369,6 +445,10 @@ public final class Hook {
     public static void handleRegistryData(Object self, Object packet) {
         initOnce();
         net.minecraft.class_8734 pkt = (net.minecraft.class_8734) packet;
+        try {
+            dumpRegistryIfItem(pkt);
+        } catch (Throwable ignored) {
+        }
         if (PatchCore.isSinglePlayer()) {
             net.minecraft.class_2600.method_11074(pkt, (net.minecraft.class_8732) (Object) self,
                     net.minecraft.class_310.method_1551().method_74186());
@@ -389,6 +469,31 @@ public final class Hook {
             net.minecraft.class_2600.method_11074(pkt, (net.minecraft.class_8732) (Object) self,
                     net.minecraft.class_310.method_1551().method_74186());
             registryField(self).method_56583(pkt.comp_2258(), pkt.comp_2259());
+        }
+    }
+
+    /** 把 A 端物品注册表按 id 顺序导出，B 端靠它做 id 映射，解决自定义物品紫黑 */
+    private static void dumpRegistryIfItem(net.minecraft.class_8734 pkt) {
+        String key = String.valueOf(pkt.comp_2258());
+        if (!key.contains("item")) return;
+        java.util.List<?> list = pkt.comp_2259();
+        StringBuilder sb = new StringBuilder("# A 端物品注册表，行号即网络 id\r\n");
+        for (int i = 0; i < list.size(); i++) {
+            Object e = list.get(i);
+            String nm = String.valueOf(e);
+            try {
+                nm = String.valueOf(e.getClass().getMethod("comp_2256").invoke(e));
+            } catch (Throwable ignored) {
+            }
+            sb.append(i).append('\t').append(nm).append("\r\n");
+        }
+        try {
+            java.nio.file.Path out = java.nio.file.Paths.get(
+                    System.getProperty("user.dir"), "TwinProxy_item_registry_A.tsv");
+            java.nio.file.Files.write(out, sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            PatchLog.info("物品表已导出 -> " + out + "，共 " + list.size() + " 条");
+        } catch (Throwable t) {
+            PatchLog.warn("物品表导出失败: " + t);
         }
     }
 

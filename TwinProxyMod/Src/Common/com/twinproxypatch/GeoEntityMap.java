@@ -53,6 +53,34 @@ public final class GeoEntityMap {
         }
     }
 
+    /* v1.3.3.3: EC(网易)自定义实体类型 id —— 取自 2026-12-27 addent 实测分布
+     * {69=1, 71=41, 120=28, 155=69, 77=61}，共 200 个实体。B 端渲染不了这些实体，
+     * 它们每 tick 的 entity_position_sync / rotate_head 原样转发就是纯浪费。
+     * 命中即记入 EC_BY_ENTITY，供解码头做丢弃判定。 */
+    private static final int[] EC_TYPE_IDS = new int[]{69, 71, 77, 120, 155};
+    private static final Map<Integer, Integer> EC_BY_ENTITY = new ConcurrentHashMap<Integer, Integer>();
+
+    public static void recordEc(int entityId, int typeId) {
+        for (int t : EC_TYPE_IDS) {
+            if (t == typeId) {
+                EC_BY_ENTITY.put(entityId, typeId);
+                return;
+            }
+        }
+    }
+
+    public static boolean isEc(int entityId) {
+        return EC_BY_ENTITY.containsKey(entityId);
+    }
+
+    public static void forgetEc(int entityId) {
+        EC_BY_ENTITY.remove(entityId);
+    }
+
+    public static int ecCount() {
+        return EC_BY_ENTITY.size();
+    }
+
     public static void forget(int entityId) {
         TYPE_BY_ENTITY.remove(entityId);
     }

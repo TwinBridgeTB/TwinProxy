@@ -28,8 +28,16 @@ public final class BlockRegistrar {
     /** v1.2.3.8: 注册出来的 Block 本体，供客户端注册渲染层（贴图带透明，必须按镂空渲染） */
     private static final java.util.List<Object> blockList = new java.util.ArrayList<>();
 
+    /** v1.3.2.4: 方块名 → Block 本体，渲染层要按模型 render_type 分流 */
+    private static final java.util.Map<String, Object> blockByName =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     public static java.util.List<Object> blocks() {
         return blockList;
+    }
+
+    public static java.util.Map<String, Object> blocksByName() {
+        return blockByName;
     }
 
     private BlockRegistrar() {
@@ -154,6 +162,7 @@ public final class BlockRegistrar {
                             st = defaultState.invoke(reg);
                             byName.put(name, st);
                             blockList.add(reg);
+                            blockByName.put(name, reg);
                             ok++;
 
                             // v1.2.5.0: 同名 BlockItem；旋转变体只做方块，不给物品
@@ -195,6 +204,9 @@ public final class BlockRegistrar {
                     states[i] = st;
                     mapped++;
                 }
+                // 两端注册顺序不保证一致（A 2196 状态 / B 1582 方块，从 28106 起整体滑位），
+                // 下标对齐只能命中小半个区间，这里再按 A 端映射表做名字+朝向对齐覆盖。
+                applyNameMapping(byName);
                 registeredCount = ok;
                 mappedCount = mapped;
                 initDone = true;
@@ -211,6 +223,135 @@ public final class BlockRegistrar {
                 PatchLog.warn("blockreg: 初始化失败，保持泥土占位: " + t);
             }
         }
+    }
+
+    /* 按 A 端 block_state_mappings.json 的 名字+朝向 对齐到 B 端方块，
+       旋转变体在 B 端是独立方块（_r90/_r180/_r270）。 */
+    private static void applyNameMapping(java.util.Map<String, Object> byName) {
+        try {
+            Path p = Paths.get("config", "twinproxy", "block_state_mappings.json");
+            if (!Files.isRegularFile(p)) {
+                Path alt = Paths.get(System.getProperty("user.home"),
+                        "AppData", "Roaming", "TwinProxy", "block_state_mappings.json");
+                if (Files.isRegularFile(alt))
+                    p = alt;
+                else {
+                    PatchLog.warn("blockmap: 未找到 block_state_mappings.json，仅按下标对齐");
+                    return;
+                }
+            }
+            String txt = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+            java.util.regex.Matcher mm = java.util.regex.Pattern.compile(
+                    "\"([^\"\\[\\]]+?)(\\[[^\\]]*\\])?\"\\s*:\\s*\\{[^{}]*?\"target_java_state_id\"\\s*:\\s*(\\d+)")
+                    .matcher(txt);
+            int hit = 0, miss = 0;
+            while (mm.find()) {
+                int id = Integer.parseInt(mm.group(3));
+                if (id < MIN_ID || id > MAX_ID)
+                    continue;
+                String base = mm.group(1);
+                String props = mm.group(2) == null ? "" : mm.group(2);
+                Object st = byName.get(base + suffixOf(props));
+                if (st == null)
+                    st = byName.get(base);
+                if (st == null) {
+                    // B 端没有这个方块（资源包里也没有），按 A 端自己的兜底方块画，
+                    // 别再一律变泥土：art_* / trellis 在 A 端本来就是空气。
+                    st = fallbackState(id);
+                    if (st == null) {
+                        miss++;
+                        continue;
+                    }
+                }
+                states[id - MIN_ID] = st;
+                hit++;
+            }
+            PatchLog.info("blockmap: 名字级对齐命中 " + hit + "，未命中 " + miss);
+        } catch (Throwable t) {
+            PatchLog.warn("blockmap: 对齐失败 " + t);
+        }
+    }
+
+    private static java.util.Map<Integer, String> FB_SPEC;
+    private static boolean FB_WARNED;
+    private static final java.util.Map<String, Object> FB_STATE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A 端声明的 fallback_java_state（找不到就用泥土兜底由调用方决定） */
+    private static Object fallbackState(int id) {
+        try {
+            if (FB_SPEC == null) {
+                java.util.Map<Integer, String> m = new java.util.HashMap<>();
+                Path p = Paths.get("config", "twinproxy", "block_state_mappings.json");
+                if (!Files.isRegularFile(p))
+                    p = Paths.get(System.getProperty("user.home"),
+                            "AppData", "Roaming", "TwinProxy", "block_state_mappings.json");
+                if (!Files.isRegularFile(p)) {
+                    FB_SPEC = m;
+                    return null;
+                }
+                String txt = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+                java.util.regex.Matcher mm = java.util.regex.Pattern.compile(
+                        "\"([^\"\\[\\]]+?)(\\[[^\\]]*\\])?\"\\s*:\\s*\\{[^{}]*?\"fallback_java_state\"\\s*:\\s*\"([^\"]+)\"")
+                        .matcher(txt);
+                // 同一 id 的兜底与 target id 分两趟取，靠 key 对上
+                java.util.Map<String, String> byKey = new java.util.HashMap<>();
+                while (mm.find())
+                    byKey.put(mm.group(1) + (mm.group(2) == null ? "" : mm.group(2)), mm.group(3));
+                java.util.regex.Matcher tm = java.util.regex.Pattern.compile(
+                        "\"([^\"\\[\\]]+?)(\\[[^\\]]*\\])?\"\\s*:\\s*\\{[^{}]*?\"target_java_state_id\"\\s*:\\s*(\\d+)")
+                        .matcher(txt);
+                while (tm.find()) {
+                    int sid = Integer.parseInt(tm.group(3));
+                    String fb = byKey.get(tm.group(1) + (tm.group(2) == null ? "" : tm.group(2)));
+                    if (fb != null)
+                        m.put(sid, fb);
+                }
+                FB_SPEC = m;
+            }
+            String spec = FB_SPEC.get(id);
+            if (spec == null)
+                return null;
+            String name = spec;
+            int br = spec.indexOf('[');
+            if (br > 0)
+                name = spec.substring(0, br);
+            Object cached = FB_STATE.get(name);
+            if (cached != null)
+                return cached;
+            Class<?> registriesCls = Class.forName("net.minecraft.class_7923");
+            Object reg = registriesCls.getField("field_41175").get(null);
+            Class<?> idCls = Class.forName("net.minecraft.class_2960");
+            Object rid = idCls.getMethod("method_60654", String.class).invoke(null, name);
+            Object block = reg.getClass().getMethod("method_63535", idCls).invoke(reg, rid);
+            if (block == null)
+                return null;
+            Object st = block.getClass().getMethod("method_9564").invoke(block);
+            FB_STATE.put(name, st);
+            return st;
+        } catch (Throwable t) {
+            if (!FB_WARNED) {
+                FB_WARNED = true;
+                PatchLog.warn("blockmap: fallback 查询失败 " + t);
+            }
+            return null;
+        }
+    }
+
+    private static String suffixOf(String props) {
+        if (props == null || props.isEmpty())
+            return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:cardinal_direction|facing|direction|rotation)=(\\w+)").matcher(props);
+        if (!m.find())
+            return "";
+        String v = m.group(1);
+        if ("east".equals(v) || "90".equals(v))
+            return "_r90";
+        if ("south".equals(v) || "180".equals(v))
+            return "_r180";
+        if ("west".equals(v) || "270".equals(v))
+            return "_r270";
+        return "";
     }
 
     /* 1.21.11 的方块形状默认空（形状靠客户端烘模型），运行时注册的方块没有烘模型，

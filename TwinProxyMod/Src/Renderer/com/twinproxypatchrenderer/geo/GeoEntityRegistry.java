@@ -53,6 +53,43 @@ public final class GeoEntityRegistry {
     private static final Map<String, GeoRenderer> CACHE = new ConcurrentHashMap<>();
     private static final java.util.Set<String> SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int FORCE = Integer.getInteger("twin.forcegeo", -1);
+    /* 1.3.2.3: geo 缺失时的占位模型 id，优先读 Patch 的 geo.fallback */
+    private static final int FALLBACK = resolveFallback();
+    /* 1.3.2.3: 接管范围，优先读 Patch 的 geo.min/max */
+    private static final int[] RANGE = resolveRange();
+    private static final int GMIN = RANGE[0];
+    private static final int GMAX = RANGE[1];
+
+    private static int[] resolveRange() {
+        try {
+            Class<?> c = Class.forName("com.twinproxypatch.PatchConfig");
+            Object cur = c.getField("CURRENT").get(null);
+            if (cur != null) {
+                Object g = cur.getClass().getField("geo").get(cur);
+                if (g != null) {
+                    int lo = (Integer) g.getClass().getField("min").get(g);
+                    int hi = (Integer) g.getClass().getField("max").get(g);
+                    if (lo <= hi) return new int[]{lo, hi};
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new int[]{MIN, MAX};
+    }
+
+    private static int resolveFallback() {
+        try {
+            Class<?> c = Class.forName("com.twinproxypatch.PatchConfig");
+            Object cur = c.getField("CURRENT").get(null);
+            if (cur != null) {
+                Object g = cur.getClass().getField("geo").get(cur);
+                if (g != null)
+                    return ((Integer) g.getClass().getField("fallback").get(g));
+            }
+        } catch (Throwable ignored) {
+        }
+        return 165;
+    }
 
     static {
         for (int i = 0; i < TYPE_NAMES.length; i++) {
@@ -69,7 +106,8 @@ public final class GeoEntityRegistry {
     }
 
     public static void recordSpawn(int entityId, int oldTypeId) {
-        if (oldTypeId >= MIN && oldTypeId <= MAX) {
+        /* 1.3.2.3: 范围跟 Patch 的 geo.min/max 走，别一边放一边拒 */
+        if (oldTypeId >= GMIN && oldTypeId <= GMAX) {
             ENTITY_TYPE.put(entityId, oldTypeId);
         }
     }
@@ -110,6 +148,11 @@ public final class GeoEntityRegistry {
         if (old != null) {
             GeoRenderer r = cachedOrBuild("id:" + old, old, dispatcher);
             if (r != null) return r;
+            /* 1.3.2.3: Patch 登记过但 geo 资源缺失，用占位模型接管，不落回原版 */
+            if (FALLBACK > 0 && entity instanceof net.minecraft.class_1309) {
+                GeoRenderer f = cachedOrBuild("fallback:" + FALLBACK, FALLBACK, dispatcher);
+                if (f != null) return f;
+            }
         }
         String key;
         try {
@@ -126,7 +169,11 @@ public final class GeoEntityRegistry {
             if (SEEN.add(key)) RLog.info("geoidx: 未命中类型 " + key + " eid=" + eid);
             return null;
         }
-        return cachedOrBuild(key, byName, dispatcher);
+        GeoRenderer hit = cachedOrBuild(key, byName, dispatcher);
+        if (hit != null) return hit;
+        if (FALLBACK > 0 && entity instanceof net.minecraft.class_1309)
+            return cachedOrBuild("fallback:" + FALLBACK, FALLBACK, dispatcher);
+        return null;
     }
 
     private static GeoRenderer cachedOrBuild(String cacheKey, int id, Object dispatcher) {

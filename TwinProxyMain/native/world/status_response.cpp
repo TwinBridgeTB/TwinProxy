@@ -1,4 +1,5 @@
 #include "proxy.h"
+#include "../jni/jni_strings.h"
 #include "jni/jni_strings.h"
 #include "logging/log_texts.h"
 #include "jvm/jvm_api.h"
@@ -92,7 +93,7 @@ jobject BuildStatusResponse(JNIEnv* env, jobject mcLoader, const std::u16string&
         // 就完全不接管，B 端拿 139 项原生表硬解 A 端 1.21.8 包体，第一帧就错位断线。
         // 报 772 后 Via 才会挂上 1.21.8→1.21.11 的降级管线。
         step = "ServerStatus.Version(String,int)";
-        jmethodID versionCtor = env->GetMethodID(version, "<init>", "(Ljava/lang/String;I)V");
+        jmethodID versionCtor = env->GetMethodID(version, JniS(kJ_0007), JniS(kJ_0115));
         if (env->ExceptionCheck()) env->ExceptionClear();
         step = "reading Minecraft version";
         step = "ServerStatus.Players(int,int,List)";

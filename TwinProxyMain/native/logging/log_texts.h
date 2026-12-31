@@ -288,7 +288,14 @@ enum LogId : int {
     LT_MID_LOGIN_23  = 280,   // native/world: position 写包 future 状态
     LT_MID_LOGIN_24  = 281,   // native/b_server: finishBLogin 的 ch 与全局 clientChannel 对比
     LT_MID_LOGIN_25  = 282,   // native/b_server: 旧 clientChannel 占位被新连接顶替
-    LT_COUNT = 283
+    LT_SNAPSHOT_43   = 283,   // native/world.cpp: AllocObject 绕过网易构造发出 PlayerInfoUpdate
+    LT_SNAPSHOT_44   = 284,   // native/world.cpp: 绕构造失败（带原因）
+    LT_UPLINK_01     = 285,   // native/netty/uplink_handler.cpp: 截下 B 的 MODUI 上行
+    LT_UPLINK_02     = 286,   // native/netty/uplink_handler.cpp: 上行 handler 挂到 B 的 pipeline
+    LT_UPLINK_03     = 287,   // native/netty/uplink_handler.cpp: 上行 handler 挂载失败
+    LT_UPLINK_04     = 288,   // native/netty/uplink_handler.cpp: 透明转发到 S
+    LT_UPLINK_05     = 289,   // native/netty/uplink_handler.cpp: 透明转发失败，退到 Agent 重发
+    LT_COUNT = 290
 };
 
 const char* TextOf(LogId id);     // 取英文预制文案（自检/UI 复用）

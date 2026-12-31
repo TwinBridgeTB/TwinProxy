@@ -295,6 +295,37 @@ public abstract class PacketDecoderMixin {
         return new int[]{-1, p};
     }
 
+    /* v1.3.3.3: EC 实体包丢弃判定。position_sync / rotate_head 包体首字段是 VarInt entityId，
+     * 命中 EC 实体表就返回 true，调用方 skip 整包。不动 readerIndex。 */
+    private static boolean dropEcEntityPacket(Object type, ByteBuf buf, int from) {
+        try {
+            String tn = String.valueOf(type);
+            if (tn.indexOf("entity_position_sync") < 0 && tn.indexOf("rotate_head") < 0)
+                return false;
+            int eid = peekVarInt(buf, from, 5);
+            if (eid < 0)
+                return false;
+            return com.twinproxypatch.GeoEntityMap.isEc(eid);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /* 从 from 起的 VarInt 预览，不改 readerIndex */
+    private static int peekVarInt(ByteBuf buf, int from, int maxBytes) {
+        int v = 0, sh = 0;
+        for (int i = 0; i < maxBytes; i++) {
+            if (from + i >= buf.writerIndex())
+                return -1;
+            int x = buf.getUnsignedByte(from + i);
+            v |= (x & 0x7F) << sh;
+            if ((x & 0x80) == 0)
+                return v;
+            sh += 7;
+        }
+        return -1;
+    }
+
     private static void diagAddEntity(String tn, ByteBuf buf) {
         if (tn == null || tn.indexOf("add_entity") < 0) return;
         try {
@@ -307,11 +338,15 @@ public abstract class PacketDecoderMixin {
             int[] t = readVarInt(b, e[1] + 16);
             if (t[0] < 0) return;
             com.twinproxypatch.GeoEntityMap.record(e[0], t[0]);
+            com.twinproxypatch.GeoEntityMap.recordEc(e[0], t[0]);
             Integer old = AE_IDS.get(t[0]);
             AE_IDS.put(t[0], old == null ? 1 : old + 1);
             int n = AE_N.incrementAndGet();
             if (n <= 60) {
-                com.twinproxypatch.PatchLog.info("addent: 类型=" + t[0] + " 第" + n + "个");
+                // v1.3.3.0: 连 hex 一起打，网易 1.21.8 的 add_entity 实测 len=48，
+                // 与标准 59 差 11 字节，必须看真字节定字段宽度
+                com.twinproxypatch.PatchLog.info("addent: 类型=" + t[0] + " 第" + n + "个 len=" + len
+                        + " hex=" + headHex(buf, 64));
             }
             if (n % 200 == 0) {
                 com.twinproxypatch.PatchLog.info("addent: 累计 " + n + " 个，类型分布 " + AE_IDS);
@@ -421,6 +456,16 @@ public abstract class PacketDecoderMixin {
         final int mark0 = buf.readerIndex();
         try {
             Object type = accessor(entry, "comp_2229");
+            /* v1.3.3.3: EC 自定义实体（实测 200 个）每 tick 的 position_sync / rotate_head 直接丢。
+             * B 端渲染不了它们，转发过去只白烧解码与 tick（两者实测各 55 万次）。 */
+            if (type != null && dropEcEntityPacket(type, buf, mark0)) {
+                buf.skipBytes(buf.readableBytes());
+                com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
+                net.minecraft.class_2596 np = com.twinproxypatch.NoopBridge.makeNoopOfType(type);
+                if (np != null)
+                    return np;
+                return null;
+            }
             diagSeq(netId, id, type, buf);
             diagAddEntity(String.valueOf(type), buf);
             // EC 世界地图瓦片：包体不是 vanilla 结构（每包 6~9 万字节，字节值域也不像调色板索引），
@@ -441,10 +486,46 @@ public abstract class PacketDecoderMixin {
                         com.twinproxypatch.patch.PacketSink.count("map", String.valueOf(type), mapRaw.length);
                     } catch (Throwable ignored) {
                     }
+                    // v1.3.2.2: 不再直接丢。先让转换器换成 B 端能解的空更新，
+                    // 客户端至少收到"清空小地图"，而不是完全没有响应。
+                    try {
+                        byte[] conv = com.twinproxypatch.patch.DataTranslator
+                                .rebuild(id, String.valueOf(type), mapRaw);
+                        if (conv != null && conv.length > 0) {
+                            Object again = ((net.minecraft.class_9139) accessor(entry, "comp_2228"))
+                                    .decode(io.netty.buffer.Unpooled.wrappedBuffer(conv));
+                            if (again != null) {
+                                com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
+                                return again;
+                            }
+                        }
+                    } catch (Throwable t) {
+                        com.twinproxypatch.PatchLog.warn("xlate: 地图包转换失败 " + type + ": " + t);
+                    }
                 }
                 buf.readerIndex(mark0);
                 buf.skipBytes(buf.readableBytes());
                 return null;
+            }
+            // EC ModUI：自定义通道 B 端原版解不了，认出来就吃掉，体交给 Renderer
+            if (type != null && String.valueOf(type).indexOf("custom_payload") >= 0) {
+                byte[] cpRaw = null;
+                try {
+                    buf.readerIndex(mark0);
+                    cpRaw = snapshot(buf);
+                } catch (Throwable ignored) {
+                }
+                if (cpRaw != null && cpRaw.length > 1) {
+                    try {
+                        if (com.twinproxypatch.patch.ModUiRelay.feed(cpRaw)) {
+                            buf.readerIndex(mark0);
+                            buf.skipBytes(buf.readableBytes());
+                            return null;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                buf.readerIndex(mark0);
             }
             if (isDropType(id, type)) {
                 // 规则命中的包先按原版结构认一遍，认得出就原样放行，别一律吞
@@ -463,6 +544,18 @@ public abstract class PacketDecoderMixin {
                         com.twinproxypatch.PatchLog.warn("xlate: 规则包转换后仍解不开 " + type + ": " + t);
                     }
                 }
+                // v1.3.2.2: attempt 认不出时先裸解一次原始包体。这四类包两端结构相同，
+                // 能"正好读完"就说明没被魔改，直接放真包，别再白吞。
+                try {
+                    buf.readerIndex(mark0);
+                    Object bare = ((net.minecraft.class_9139) accessor(entry, "comp_2228")).decode(buf);
+                    if (bare != null && buf.readableBytes() == 0) {
+                        com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
+                        return bare;
+                    }
+                } catch (Throwable t) {
+                    com.twinproxypatch.PatchLog.warn("xlate: 裸解失败 " + type + ": " + t);
+                }
                 buf.readerIndex(mark0);
                 try {
                     com.twinproxypatch.patch.PacketSink.dump("rule", id, String.valueOf(type), snapshot(buf));
@@ -472,9 +565,21 @@ public abstract class PacketDecoderMixin {
                 // v1.5.1: 不能返回 null,class_2543(原版 PacketDecoder) 拿到 null
                 // 会调 packet.method_65080()(getType) 抛 NPE 断线。
                 // 改返回"空实现包"：分发时 method_65081 no-op，等价吞包但对象形态合法。
+                net.minecraft.class_2596 noop = com.twinproxypatch.NoopBridge.makeNoopOfType(type);
+                if (noop != null)
+                    return noop;
                 return null;
             }
             // v1.1.8.4: chunk 自定义方块 id 占位（严格校验双结构，只在校验通过时落笔）
+            // v1.3.2.0: A/B 结构不同的包必须在 decode 前处理。
+            // AddEntity / SetEntityMotion / Explode / SpawnPosition 都不拼字节，直接按值造 B 的对象返回。
+            if (mark0 == 0) {
+                Object recoded = recodeByObject(type, buf);
+                if (recoded != null) {
+                    com.twinproxypatch.ExitPacketTracker.onDecoded(id, String.valueOf(type));
+                    return recoded;
+                }
+            }
             blockIdRemap(type, buf);
             Object codec = accessor(entry, "comp_2228");
             if (codec == null)
@@ -718,6 +823,64 @@ public abstract class PacketDecoderMixin {
             new java.util.concurrent.atomic.AtomicLong();
 
     /* v1.1.8.4: chunk 包体里的自定义方块 id → 泥土（等长改写）。 */
+    /* v1.3.2.0: Explode / SpawnPosition 结构换得太大，拼字节必崩。
+       按 A 的结构把值读出来，直接用 B 的构造器造对象；不认识的包返回 null 走原路。 */
+    private static Object recodeByObject(Object type, ByteBuf buf) {
+        if (type == null)
+            return null;
+        String tn = String.valueOf(type);
+        try {
+            if (tn.indexOf("add_entity") >= 0)
+                return com.twinproxypatch.patch.DataTranslator.addEntity(snapshot(buf));
+            if (tn.indexOf("set_entity_motion") >= 0)
+                return com.twinproxypatch.patch.DataTranslator.motion(snapshot(buf));
+            if (tn.indexOf("explode") >= 0) {
+                if (buf.readableBytes() < 25)
+                    return null;
+                double x = buf.readDouble(), y = buf.readDouble(), z = buf.readDouble();
+                boolean hasKb = buf.readBoolean();
+                // B 端要的是方块的向量中心（Optional<Vec3>），A 给的还是方块坐标
+                java.util.Optional<net.minecraft.class_243> opt = java.util.Optional.empty();
+                if (hasKb && buf.readableBytes() >= 8) {
+                    long v = buf.readLong();
+                    int bx = (int) (v >> 38);
+                    int by = (int) (v << 52 >> 52);
+                    int bz = (int) (v << 26 >> 38);
+                    opt = java.util.Optional.of(new net.minecraft.class_243(bx + 0.5, by + 0.5, bz + 0.5));
+                }
+                buf.skipBytes(buf.readableBytes());
+                // A: center + Optional<BlockPos> + Particle + Sound
+                // B: center + radius + blockCount + Optional + Particle + Sound + WeightedList
+                return new net.minecraft.class_2664(
+                        new net.minecraft.class_243(x, y, z), 4.0f, 0, opt,
+                        net.minecraft.class_2398.field_11236,
+                        net.minecraft.class_3417.field_15152,
+                        net.minecraft.class_6012.method_34990());
+            }
+            if (tn.indexOf("spawn_position") >= 0) {
+                if (buf.readableBytes() < 12)
+                    return null;
+                net.minecraft.class_2338 pos = net.minecraft.class_2338.method_10092(buf.readLong());
+                float angle = buf.readFloat();
+                buf.skipBytes(buf.readableBytes());
+                net.minecraft.class_5321 dim = null;
+                try {
+                    net.minecraft.class_310 mc = net.minecraft.class_310.method_1551();
+                    if (mc != null && mc.field_1687 != null)
+                        dim = mc.field_1687.method_27983();
+                } catch (Throwable ignored) {
+                }
+                if (dim == null)
+                    return null;
+                // A: BlockPos + float angle；B: RespawnData(GlobalPos, yaw, pitch)
+                Object rd = net.minecraft.class_5217.class_12064.method_74895(dim, pos, angle, 0.0f);
+                return new net.minecraft.class_2759((net.minecraft.class_5217.class_12064) rd);
+            }
+        } catch (Throwable t) {
+            com.twinproxypatch.PatchLog.warn("recode: " + tn + " 失败: " + t);
+        }
+        return null;
+    }
     private static void blockIdRemap(Object type, ByteBuf buf) {
         if (type == null)
             return;

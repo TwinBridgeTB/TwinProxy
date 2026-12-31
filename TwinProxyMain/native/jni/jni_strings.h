@@ -1,4 +1,9 @@
-// jni_strings.h - JNI 方法名 / 签名 单一真源（自动生成，勿手改）
+// ====================================================================
+//  jni_strings.h — JNI 方法名 / 签名 单一真源（自动生成，勿手改）
+//  由 scripts/gen_jni_strings.py 从各 .cpp 的 JNI 调用点收集去重而来。
+//  约定：全项目同一字符串只在 jni_strings.cpp 里存一份，且以密文落盘；
+//        这里只给出 id 枚举，注释标出对应的明文供查阅。
+// ====================================================================
 #pragma once
 
 enum JniStrId : int {
@@ -489,8 +494,18 @@ enum JniStrId : int {
     kJ_0484,   // "gameevent/raw/write"
     kJ_0485,   // "snapshot write login-check"
     kJ_0486,   // "snapshot write"
+    kJ_0487,   // "readerIndex"
+    kJ_0488,   // "getBytes"
+    kJ_0489,   // "(I[BII)Lio/netty/buffer/ByteBuf;"
+    kJ_0490,   // "send"
+    kJ_0491,   // "([B)V"
+    kJ_0492,   // "context"
+    kJ_0493,   // "(Ljava/lang/Class;)Lio/netty/channel/ChannelHandlerContext;"
+    kJ_0494,   // "setNativeForward"
+    kJ_0495,   // "([B)Z"
+    kJ_0496,   // "noteSwallowed"
     kJ_COUNT
 };
 
-// 取第 id 条明文字符串（首次调用时解密并常驻）。
+// 取字符串指针。首次调用解密并常驻，之后直接返回。越界返回空串。
 const char* JniS(int id);

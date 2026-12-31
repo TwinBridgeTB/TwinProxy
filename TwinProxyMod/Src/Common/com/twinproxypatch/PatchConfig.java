@@ -40,6 +40,17 @@ public class PatchConfig {
     public NeteaseConfig netease = new NeteaseConfig();
     /** v1.1.5.0: 包 ID 重写（架构约定：DLL 只转发，Jar 负责 ID 重写与绕过） */
     public PacketIdRewriteConfig packetIdRewrite = new PacketIdRewriteConfig();
+    /** 1.3.2.3: A 端自定义实体自绘范围，命中即交 Renderer，不落原版 */
+    public GeoConfig geo = new GeoConfig();
+
+    /** 实体自绘范围：min/max 是 A 端实体类型 id；fallback 是 geo 缺失时的占位模型 */
+    public static class GeoConfig {
+        public int min = 151;
+        public int max = 213;
+        public int fallback = 165;
+        /** 承载类型：B 端查不到 A 端 tid 时用它建实体，避免整包丢弃 */
+        public String carrier = "armor_stand";
+    }
 
     /** 日志 */
     public static class LogConfig {
@@ -200,6 +211,7 @@ public class PatchConfig {
             // v1.1.6.3: 这一段此前漏了兜底,配置里写成 "packetIdRewrite": null，或被人手工删成 null 时，
             // 会被原样写回盘，后续任何新增调用点忘判空就是 NPE。
             if (CURRENT.packetIdRewrite == null) CURRENT.packetIdRewrite = new PacketIdRewriteConfig();
+            if (CURRENT.geo == null) CURRENT.geo = new GeoConfig();
             // v1.2.3.5: 只有 rules 字段整个缺失（解析成 null）才按 legacy 布尔重建。
             // 旧条件含 rules.isEmpty()，导致用户把 6 条规则删干净后，每次热重载/重启都被
             // 这四段布尔重新灌回 5 条,规则删不掉，看着像"删了没用"。

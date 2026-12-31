@@ -58,6 +58,14 @@ public final class McMapperC {
         // 两版完全一致，但外置后版本升级只改 JSON，无需重编。
         M.put("desc_registry_data", "(Lnet/minecraft/class_8734;)V");
         M.put("desc_update_tags", "(Lnet/minecraft/class_2790;)V");
+        // ── EC ModUI 上行（1.3.5.3）──
+        // class_8711 是「未知通道 payload」，只有 Identifier、不带字节，write 是空的。
+        // B 端能发靠 UnknownPayloadWriteMixin；A 端没有 mixin，改这里改它的静态 write，
+        // 让字节从 ModUiUplink 的队列补进去，否则 A 发出去的 payload 永远是空包。
+        M.put("discarded_payload", "net/minecraft/class_8711");
+        M.put("method_payload_write", "method_56493");
+        M.put("method_payload_id", "comp_1678");
+        M.put("method_write_bytes", "method_10813");
     }
 
     private McMapperC() {
