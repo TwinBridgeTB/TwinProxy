@@ -11,14 +11,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
    而这个异常在 tick 里抛，整个连接会被判成「网络协议错误」掉线。
    这里只把「这一条」兜掉，正常的条目照原样走。 */
 @Mixin(net.minecraft.class_2945.class)
-public interface SynchedEntityDataToleranceMixin {
+public abstract class SynchedEntityDataToleranceMixin {
 
-    @Redirect(method = "method_12779",
+    @Redirect(method = "method_12779", require = 1,
               at = @At(value = "INVOKE",
                        target = "Lnet/minecraft/class_2945;method_12785(Lnet/minecraft/class_2945$class_2946;Lnet/minecraft/class_2945$class_7834;)V"))
-    private void twinproxy_assignSafe(net.minecraft.class_2945 self,
-                                      net.minecraft.class_2945.class_2946 item,
-                                      net.minecraft.class_2945.class_7834 value) {
+    private static void twinproxy_assignSafe(net.minecraft.class_2945 self,
+                                             net.minecraft.class_2945.class_2946 item,
+                                             net.minecraft.class_2945.class_7834 value) {
         try {
             com.twinproxypatch.EntityMetaHandle.assign().invoke(self, item, value);
         } catch (Throwable t) {

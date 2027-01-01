@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "twinproxypatchrenderer",
-  "version": "1.3.6.7",
+  "version": "1.3.7.0",
   "name": "TwinProxyPatchRenderer",
   "description": "自定义实体 geo 模型渲染",
   "environment": "client",

@@ -40,6 +40,7 @@ public final class EntityMetaHandle {
        B 端是 Vec3），这类条目一条都别留，但也别让它把整个连接判成网络协议错误。 */
     public static void skip(Throwable t) {
         long n = SKIPPED.incrementAndGet();
+        PatchCore.ENTITY_META_SKIPPED.incrementAndGet();   // v1.3.7.0: 汇总走 PatchCore，Agent 也能编过
         if (n <= 20 || n % 200 == 0) {
             String m = t.getMessage();
             PatchLog.warn("[entitymeta] 丢弃类型不符的元数据条目 #" + n + "："

@@ -39,6 +39,8 @@ public final class PatchCore {
     private static final AtomicInteger TAG_SKIPS = new AtomicInteger();
     private static final Map<String, AtomicInteger> SKIP_REASONS = new ConcurrentHashMap<>();
     private static final AtomicInteger SKIP_TOAST_COUNT = new AtomicInteger();
+    // v1.3.7.0: A→B 实体元数据索引代差不符、被丢掉的条目数（由 Patch 侧 EntityMetaHandle 累加）
+    public static final AtomicInteger ENTITY_META_SKIPPED = new AtomicInteger();
     // L1 (v1.3.0): 记录被容错跳过的注册表名，便于确认游戏内缺失的数据域
     private static final Set<String> MISSING_REGISTRIES = ConcurrentHashMap.newKeySet();
 
@@ -511,6 +513,9 @@ public final class PatchCore {
             ExitPacketTracker.dumpToLog();
             PatchLog.warn("【容错汇总】注册表: 成功 " + REGISTRY_OK.get() + " / 跳过 " + REGISTRY_SKIPS.get()
                     + " | 标签: 成功 " + TAG_OK.get() + " / 跳过 " + TAG_SKIPS.get()
+                    + (ENTITY_META_SKIPPED.get() > 0
+                        ? " | 实体元数据: 丢弃 " + ENTITY_META_SKIPPED.get() + " 条类型不符"
+                        : "")
                     + (SKIP_REASONS.isEmpty() ? "" : " | 异常分布=" + SKIP_REASONS));
             if (!MISSING_REGISTRIES.isEmpty()) {
                 PatchLog.warn("【容错汇总】被跳过注册表（B 端缺失这些数据域）: " + MISSING_REGISTRIES);
