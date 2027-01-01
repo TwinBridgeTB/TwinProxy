@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class EntityMetaHandle {
 
     private static final AtomicLong SKIPPED = new AtomicLong();
+    private static final AtomicLong OOB = new AtomicLong();
     private static volatile MethodHandle assign;
     private static volatile boolean broken;
 
@@ -50,5 +51,16 @@ public final class EntityMetaHandle {
 
     public static long skipped() {
         return SKIPPED.get();
+    }
+
+    /* v1.3.7.1: A 端实体多出来的槽位（例如 9 号，B 端该实体只有 9 个槽位 0..8）在
+       method_12779 入口取槽位定义时就数组越界，走不到 assignValue，得单独计。 */
+    public static void skipOutOfRange(int id, int size) {
+        long n = OOB.incrementAndGet();
+        PatchCore.ENTITY_META_SKIPPED.incrementAndGet();
+        if (n <= 20 || n % 200 == 0) {
+            PatchLog.warn("[entitymeta] 丢弃越界槽位 #" + n + "：id=" + id
+                    + " 超出本版本槽位数 " + size);
+        }
     }
 }

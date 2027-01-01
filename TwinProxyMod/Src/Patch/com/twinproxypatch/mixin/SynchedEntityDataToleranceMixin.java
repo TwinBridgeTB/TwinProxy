@@ -1,17 +1,48 @@
 package com.twinproxypatch.mixin;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/* v1.3.6.8: 客户端把 set_entity_data 应用下去时，assignValue 会校验「这条值的类型跟本版本
-   槽位声明的类型是否一致」。A 端 1.21.8 的索引体系跟 B 端 1.21.11 对不上，比如盔甲架 16 号
-   在 A 端是 Byte、B 端是 Vec3，客户端直接抛
-   IllegalStateException: Invalid entity data item type for field 16 ...
-   而这个异常在 tick 里抛，整个连接会被判成「网络协议错误」掉线。
-   这里只把「这一条」兜掉，正常的条目照原样走。 */
+/* 客户端把 set_entity_data 应用下去时有两道坎，都能把整条连接判成「网络协议错误」：
+   1) method_12779 第一句就是 field_13331[comp_1115] 取槽位定义，A 端实体比 B 端多出槽位时
+      （例如 9 号，B 端数组长度 9）直接 ArrayIndexOutOfBoundsException，比 assignValue 更早；
+   2) assignValue 校验「这条值的类型跟本版本槽位声明是否一致」，A 端 1.21.8 与 B 端 1.21.11
+      的索引体系不同（盔甲架 16 号 A 端 Byte、B 端 Vec3），抛 IllegalStateException。
+   这里把越界那条、类型不符那条各自兜掉，正常条目照原样走。 */
 @Mixin(net.minecraft.class_2945.class)
 public abstract class SynchedEntityDataToleranceMixin {
+
+    // 槽位定义表，长度就是本版本这个实体拥有几号槽位
+    @Shadow @Final private net.minecraft.class_2945.class_2946<?>[] field_13331;
+
+    /* v1.3.7.1: 入口先把 list 里超出本版本槽位数的条目剔掉，剩下交给原版循环。 */
+    @ModifyVariable(method = "method_12779", at = @At("HEAD"),
+                    argsOnly = true, require = 1)
+    private List<net.minecraft.class_2945.class_7834<?>> twinproxy_dropOutOfRange(
+            List<net.minecraft.class_2945.class_7834<?>> packed) {
+        if (packed == null || packed.isEmpty()) return packed;
+        int size = this.field_13331 == null ? 0 : this.field_13331.length;
+        ArrayList<net.minecraft.class_2945.class_7834<?>> kept = new ArrayList<>(packed.size());
+        boolean dropped = false;
+        for (net.minecraft.class_2945.class_7834<?> d : packed) {
+            if (d == null) continue;
+            int id = d.comp_1115();
+            if (id < 0 || id >= size) {
+                dropped = true;
+                com.twinproxypatch.EntityMetaHandle.skipOutOfRange(id, size);
+                continue;
+            }
+            kept.add(d);
+        }
+        return dropped ? kept : packed;
+    }
 
     @Redirect(method = "method_12779", require = 1,
               at = @At(value = "INVOKE",
