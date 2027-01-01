@@ -11,6 +11,7 @@ public final class EntityMetaHandle {
 
     private static final AtomicLong SKIPPED = new AtomicLong();
     private static final AtomicLong OOB = new AtomicLong();
+    private static final AtomicLong REMAP = new AtomicLong();
     private static volatile MethodHandle assign;
     private static volatile boolean broken;
 
@@ -61,6 +62,15 @@ public final class EntityMetaHandle {
         if (n <= 20 || n % 200 == 0) {
             PatchLog.warn("[entitymeta] 丢弃越界槽位 #" + n + "：id=" + id
                     + " 超出本版本槽位数 " + size);
+        }
+    }
+
+    /* v1.3.7.2: 盔甲架标志位按 A 端 16 号 Byte 搬到 B 端 field_7107，避免称号盔甲架现形。 */
+    public static void remapped(byte flags) {
+        long n = REMAP.incrementAndGet();
+        if (n <= 5 || n % 200 == 0) {
+            PatchLog.warn("[entitymeta] 盔甲架标志位改映射 #" + n + "：flags=0x"
+                    + Integer.toHexString(flags & 0xFF));
         }
     }
 }
